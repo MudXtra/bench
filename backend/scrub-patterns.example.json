@@ -1,0 +1,10 @@
+{
+  "schema": "bench-scrub-patterns-1",
+  "_about": "Copy this file OUTSIDE the repo, fill in your own patterns, and point BENCH_SCRUB_PATTERNS at the copy. The entries below are placeholders that match made-up words only.",
+  "asset": [
+    {"name": "internal name", "pattern": "(?i)\\bexample-internal-host\\b"}
+  ],
+  "prose": [
+    {"name": "internal name", "pattern": "(?i)\\bexample-person-name\\b"}
+  ]
+}

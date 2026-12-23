@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ResultsPage</RootNamespace>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <!-- Static-file friendly output: plain files, no pre-compressed duplicates. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <CompressionEnabled>false</CompressionEnabled>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" />
+    <PackageReference Include="MudBlazor" Version="9.15.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The copy of the data saved inside the app, used only when results.json cannot be read. -->
+    <!-- Round 3: -p:BenchNoSnapshot=true builds a test-only copy without it, so verify.mjs can show the error screen (tools/build-nosnap.sh). -->
+    <EmbeddedResource Include="Data/snapshot.json" LogicalName="snapshot.json" Condition="'$(BenchNoSnapshot)' != 'true'" />
+    <!-- Build identity checked by bench_export.app_identity() before any deploy. -->
+    <EmbeddedResource Include="Data/build-production.txt" LogicalName="bench-build.txt" Condition="'$(BenchNoSnapshot)' != 'true'" />
+    <EmbeddedResource Include="Data/build-test-nosnap.txt" LogicalName="bench-build.txt" Condition="'$(BenchNoSnapshot)' == 'true'" />
+  </ItemGroup>
+
+</Project>

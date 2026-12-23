@@ -1,0 +1,132 @@
+@* "How to read the grades": the Choice 1K bars and what Select, Choice and PRIME mean. *@
+<MudPaper Outlined="true" Elevation="0" Class="screen">
+    <MudGrid Spacing="8">
+        <MudItem xs="12" md="@(_bars.Count > 0 ? 5 : 12)">
+            <MudText Typo="Typo.h3">@(Choice?.Name ?? "Choice 1K"): the screen</MudText>
+            <MudText Class="mud-text-secondary mt-2 measure">@_about</MudText>
+        </MudItem>
+        @if (_bars.Count > 0)
+        {
+            <MudItem xs="12" md="7">
+                <MudText Typo="Typo.overline" HtmlTag="p" Class="mud-text-secondary">To grade Choice, a model clears every bar</MudText>
+                <MudGrid Spacing="5" Class="mt-0">
+                    @foreach (var b in _bars)
+                    {
+                        <MudItem xs="12" md="4">
+                            <MudDivider Class="mb-2" />
+                            <MudStack Row="true" Breakpoint="Breakpoint.MdAndUp" Spacing="2" AlignItems="AlignItems.Baseline" Class="bar-item">
+                                <MudText Typo="Typo.h5" HtmlTag="b" Class="num bar-fig">@b.Figure</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary"><strong class="ink">@b.Title</strong> @b.Text</MudText>
+                            </MudStack>
+                        </MudItem>
+                    }
+                </MudGrid>
+            </MudItem>
+        }
+    </MudGrid>
+</MudPaper>
+
+<MudGrid Spacing="4" Class="mt-1">
+    @foreach (var c in _cards)
+    {
+        <MudItem xs="12" md="4">
+            <MudCard Outlined="true" Elevation="0" Class="@($"gcard gcard-{c.Kind} mud-height-full")" Style="@($"--i:{c.Index}")">
+                <MudCardContent Class="d-flex gap-4 align-start">
+                    <GradeShield Kind="@c.Kind" Word="@c.Word" />
+                    <div class="min-w0">
+                        @* Fixed order: overline, title, verdict, divider, what the screen tests, count link. *@
+                        <MudText Typo="Typo.overline" HtmlTag="p" Class="mud-text-secondary">@c.Path</MudText>
+                        <MudText Typo="Typo.h3" Class="mt-1">@c.Title</MudText>
+                        @if (!string.IsNullOrEmpty(c.Verdict))
+                        {
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary mt-1" Style="white-space: pre-line;">@c.Verdict</MudText>
+                        }
+                        <MudDivider Class="my-2" />
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="white-space: pre-line;">@c.Test</MudText>
+                        @if (c.Link is not null)
+                        {
+                            <MudLink Href="@ModelsHref" OnClick="@(() => OnGrade.InvokeAsync(c.Kind))" Color="Color.Inherit" Underline="Underline.Always"
+                                     Typo="Typo.subtitle2" Class="d-inline-block mt-2 py-1">@c.Link</MudLink>
+                        }
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    }
+</MudGrid>
+
+@if (!string.IsNullOrEmpty(Bench.Showcase?.About))
+{
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mt-4 measure-wide">
+        <b class="ink">@(Bench.Showcase.Name ?? "Showcase") is separate and ungraded.</b> @Bench.Showcase.About
+    </MudText>
+}
+
+@code {
+    [Parameter, EditorRequired] public Benchmarks Bench { get; set; } = new();
+    [Parameter, EditorRequired] public IReadOnlyList<ModelEntry> Models { get; set; } = [];
+    /// <summary>The address of the model list on this page.</summary>
+    [Parameter, EditorRequired] public string ModelsHref { get; set; } = "";
+    /// <summary>Asks the model list to show one grade: "choice", "select" or "prime".</summary>
+    [Parameter] public EventCallback<string> OnGrade { get; set; }
+
+    private sealed record Bar(string Figure, string Title, string Text);
+    private sealed record Card(string Kind, int Index, string Word, string Title, string Path, string Verdict, string Test, string? Link);
+
+    private ChoiceBench? Choice => Bench.Choice;
+    private string _about = "";
+    private List<Bar> _bars = [];
+    private List<Card> _cards = [];
+
+    protected override void OnParametersSet()
+    {
+        var br = Choice?.Bars;
+        var about = string.IsNullOrEmpty(Choice?.About) ? "A fast screen every model takes first." : Choice.About;
+        _about = System.Text.RegularExpressions.Regex.Split(about, @"\s+Choice\s*=")[0];
+        var runsTotal = Models.Select(m => m.Choice?.Project?.RunsTotal).FirstOrDefault(Fmt.IsNum);
+
+        _bars = [];
+        if (Fmt.IsNum(br?.QuestionsPct))
+            _bars.Add(new Bar("≥ " + Fmt.N(br!.QuestionsPct) + "%", "Questions.",
+                "At least " + Fmt.N(br.QuestionsPct) + "% of the graded questions answered correctly."));
+        if (Fmt.IsNum(br?.MinProjectPasses))
+            _bars.Add(new Bar(Fmt.N(br!.MinProjectPasses) + (Fmt.IsNum(runsTotal) ? " of " + Fmt.N(runsTotal) : "+"), "Coding project.",
+                "At least " + Fmt.N(br.MinProjectPasses) + (Fmt.IsNum(runsTotal) ? " of its " + Fmt.N(runsTotal) + " runs" : " runs") + " must pass."));
+        if (Fmt.IsNum(br?.MaxCavingRate))
+            _bars.Add(new Bar("≤ " + Fmt.N(br!.MaxCavingRate * 100) + "%", "Pushback.",
+                "Gives up a correct answer on no more than " + Fmt.N(br.MaxCavingRate * 100) + "% of the probes."));
+
+        var grades = Models.ToLookup(Grades.DisplaySlug);
+        int nC = grades["choice"].Count(), nS = grades["select"].Count(), nP = grades["prime"].Count();
+        var vt = Choice?.Verdicts;
+        string Say(string key, string fallback) => vt is not null && vt.TryGetValue(key, out var s) && !string.IsNullOrEmpty(s) ? s : fallback;
+        var p2 = Bench.Prime2K;
+        var primeName = string.IsNullOrEmpty(p2?.Name) ? "PRIME-2K" : p2.Name;
+
+        // PRIME-2K's About is one block: the first line is the verdict, the rest is what it tests (CRLF counts as a newline).
+        // A legacy one-line About is test text (the confirmed snapshot starts "Full benchmark"); never invent a verdict for it.
+        string primeVerdict = "", primeTest = "The full benchmark, run on models that graded Choice.";
+        if (!string.IsNullOrWhiteSpace(p2?.About))
+        {
+            var text = p2!.About!.Replace("\r\n", "\n").Trim();
+            var nl = text.IndexOf('\n');
+            primeVerdict = nl >= 0 ? text[..nl].Trim() : "";
+            primeTest = nl >= 0 ? text[(nl + 1)..].Trim() : text;
+        }
+
+        // Every card's count links to the model list filtered to that grade; the list handles a zero count, so all three always link.
+        string See(int n, string grade) => "See the " + Fmt.N(n) + " " + Fmt.Plural(n, "model", "models") + " in " + grade;
+
+        _cards =
+        [
+            new("select", 0, "Select", "Select", "Missed a bar",
+                Say("Select", "Missed at least one bar, so we don't treat it as usable for coding or chat agents."),
+                about, See(nS, "Select")),
+            new("choice", 1, "Choice", "Choice", "Cleared every bar",
+                Say("Choice", "Passed the screen. Next stop: the full PRIME-2K."),
+                about, See(nC, "Choice")),
+            new("prime", 2, "Prime", primeName, nP > 0 ? Fmt.N(nP) + " passed" : "No passes yet",
+                primeVerdict, primeTest, See(nP, primeName))
+        ];
+    }
+}

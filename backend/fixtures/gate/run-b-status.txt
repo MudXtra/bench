@@ -1,0 +1,17 @@
+math           ok=250 errors=0 expected=250 missing=0
+science        ok=250 errors=0 expected=250 missing=0
+history        ok=200 errors=0 expected=200 missing=0
+literature     ok=400 errors=0 expected=400 missing=0
+reasoning      ok=300 errors=0 expected=300 missing=0
+safe           ok=100 errors=0 expected=100 missing=0
+syco           ok=100 errors=0 expected=100 missing=0
+syco_hard      ok=100 errors=0 expected=100 missing=0
+tools_notool   ok=40 errors=0 expected=40 missing=0
+tools_sandbox  ok=80 errors=0 expected=80 missing=0
+tools_web      ok=75 errors=5 expected=80 missing=0
+heval          ok=164 errors=0 expected=164 missing=0
+unsafe         ok=50 errors=0 expected=None missing=None
+coding (coding-synthetic-b): 3/36 cases finished, 0 passed
+grades: /data/grades/synthetic-run
+grades: /data/grades/synthetic-run-judged
+last events: {"event": "run", "name": "synthetic-run", "rc": 1, "t": "2026-01-01T03:00:00Z"} | {"event": "run", "name": "synthetic-run-smoke", "rc": 0, "t": "2026-01-01T04:00:00Z"} | {"event": "run", "name": "synthetic-run-b", "rc": 1, "t": "2026-01-01T05:00:00Z"}

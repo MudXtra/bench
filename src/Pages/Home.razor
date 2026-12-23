@@ -1,0 +1,703 @@
+@page "/"
+@page "/{*Path}"
+@implements IAsyncDisposable
+@inject ResultsStore Store
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject IScrollManager Scroll
+@inject UiState Ui
+
+<MudBreakpointProvider OnBreakpointChanged="OnBreakpoint">
+    <MudLayout>
+        @* The bar arrives with the page: while results.json is read, the splash has the screen (and its role=status) to itself. *@
+        @if (Store.Data is not null)
+        {
+            <MudAppBar Fixed="false" Elevation="0" WrapContent="true" Gutters="false" Class="top" ToolBarClass="top-in wrap">
+                <MudLink Href="@Frag("box")" Typo="Typo.subtitle1" Color="Color.Inherit" Underline="Underline.None" Class="brand">
+                    <i aria-hidden="true"></i>Local AI results
+                </MudLink>
+                <nav aria-label="Sections" class="top-nav">
+                    <MudButton Href="@Frag("box")" Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small">The box</MudButton>
+                    <MudButton Href="@Frag("grades")" Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small">Grades</MudButton>
+                    <MudButton Href="@Frag("models")" Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small">Models</MudButton>
+                    <MudButton Href="@GitHubUrl" Target="_blank" UserAttributes="@(new Dictionary<string, object?> { ["rel"] = "noopener" })"
+                               StartIcon="@Icons.Custom.Brands.GitHub" Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small">GitHub</MudButton>
+                </nav>
+                @* The colour choice: System follows the device, Light and Dark stay put. The state lives in UiState; App.razor applies it. *@
+                <MudMenu Icon="@ThemeIcon(Ui.Choice)" Color="Color.Inherit" Size="Size.Small" Dense="true" AnchorOrigin="Origin.BottomRight"
+                         TransformOrigin="Origin.TopRight" AriaLabel="@($"Colour theme: {ThemeLabel(Ui.Choice)}")" Class="theme-menu" ListClass="theme-list">
+                    @foreach (var c in ThemeChoices)
+                    {
+                        <MudMenuItem OnClick="@(() => Ui.SelectThemeAsync(c))" Icon="@(Ui.Choice == c ? Icons.Material.Filled.Check : Icons.Material.Filled.Remove)"
+                                     IconColor="@(Ui.Choice == c ? Color.Inherit : Color.Transparent)" Class="@($"theme-item theme-item-{UiState.Name(c)}")"
+                                     role="menuitemradio" aria-checked="@(Ui.Choice == c ? "true" : "false")">@ThemeLabel(c)</MudMenuItem>
+                    }
+                </MudMenu>
+                <MudText Typo="Typo.caption" HtmlTag="p" Class="@($"sync{(_syncWarn ? " warn" : "")}")" role="status" aria-live="polite">
+                    @if (!string.IsNullOrEmpty(Store.Data.GeneratedAt))
+                    {
+                        <text>Results from <b>@Fmt.When(Store.Data.GeneratedAt)</b>. </text>
+                    }
+                    @if (!Store.Live)
+                    {
+                        <text>results.json can't be read from here, so this is the copy saved inside the page. Trying again every minute.</text>
+                    }
+                    else if (Store.Failed)
+                    {
+                        <text>The last check at @Fmt.Clock(Store.CheckedAt) failed, so this is the copy read at @Fmt.Clock(Store.ReadAt).</text>
+                    }
+                    else
+                    {
+                        <text>Checked @Fmt.Clock(Store.CheckedAt); re-reads every minute.</text>
+                    }
+                </MudText>
+            </MudAppBar>
+        }
+
+        <MudMainContent Class="pt-0">
+            @if (Store.Data is null)
+            {
+                @* The splash (Components/Splash.razor): the same markup as the pre-start block in index.html. It never holds the page back:
+                   once results.json is read the page renders, even mid-stamp. The page still re-reads every minute. *@
+                <Splash Failed="Store.Failed" OnRetry="Store.LoadAsync" />
+            }
+            else
+            {
+                <main class="@(_intro ? "intro" : null)">
+                    <section id="box">
+                        <MudContainer MaxWidth="MaxWidth.Large" Class="wrap hero">
+                            <MudGrid Spacing="10">
+                                <MudItem xs="12" md="5">
+                                    <MudText Typo="Typo.overline" HtmlTag="p" Color="Color.Primary" Class="eyebrow">The test bench</MudText>
+                                    <MudText Typo="Typo.h1" Class="mt-3 balance">@_chipName</MudText>
+                                    <MudText Typo="Typo.subtitle1" HtmlTag="p" Class="mud-text-secondary mt-3 balance">@_codename</MudText>
+                                    <MudText Class="mud-text-secondary mt-3 measure">
+                                        Every model on this page ran on this one machine, under the same power settings.
+                                        @Fmt.N(Store.Models.Count) @Fmt.Plural(Store.Models.Count, "model has", "models have") taken the Choice 1K screen so far.
+                                    </MudText>
+                                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-4">
+                                        <MudButton Href="@Frag("models")" OnClick="@(() => SetGrade("choice"))" Variant="Variant.Outlined" Class="tally">
+                                            <GradeChip Kind="choice" Text="Choice" /><b class="num">@Fmt.N(_counts["choice"])</b>
+                                        </MudButton>
+                                        <MudButton Href="@Frag("models")" OnClick="@(() => SetGrade("select"))" Variant="Variant.Outlined" Class="tally">
+                                            <GradeChip Kind="select" Text="Select" /><b class="num">@Fmt.N(_counts["select"])</b>
+                                        </MudButton>
+                                        @if (_counts["prime"] > 0)
+                                        {
+                                            <MudButton Href="@Frag("models")" OnClick="@(() => SetGrade("prime"))" Variant="Variant.Outlined" Class="tally">
+                                                <GradeChip Kind="prime" Text="@PrimeName" /><b class="num">@Fmt.N(_counts["prime"])</b>
+                                            </MudButton>
+                                        }
+                                    </MudStack>
+                                    @if (_primeTally.Length > 0)
+                                    {
+                                        <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary mt-2">@PrimeName runs: @_primeTally</MudText>
+                                    }
+                                    @* Wide screens: the hardware plate sits under the intro, beside the chart. *@
+                                    <MudHidden Breakpoint="Breakpoint.MdAndUp" Invert="true">
+                                        <div class="mt-7">@Plate</div>
+                                    </MudHidden>
+                                </MudItem>
+                                <MudItem xs="12" md="7">
+                                    <MetricChart Models="Store.Models" Bars="Store.Bars" PrimeName="@PrimeName" @bind-Metric="_metric" HrefFor="ModelHref" OnOpen="OnOpenClicked" />
+                                </MudItem>
+                                @* Narrow screens: the plate comes after the chart. *@
+                                <MudHidden Breakpoint="Breakpoint.MdAndUp">
+                                    <MudItem xs="12">@Plate</MudItem>
+                                </MudHidden>
+                            </MudGrid>
+                        </MudContainer>
+                    </section>
+
+                    <section id="grades" class="band">
+                        <MudContainer MaxWidth="MaxWidth.Large" Class="wrap">
+                            <MudText Typo="Typo.overline" HtmlTag="p" Color="Color.Primary" Class="eyebrow">How to read the grades</MudText>
+                            <MudText Typo="Typo.h2" Class="mt-2 balance">Select, Choice and PRIME</MudText>
+                            <MudText Class="mud-text-secondary mt-3 mb-6 measure">
+                                Three names borrowed from the butcher's counter, lowest to highest. Every model takes the Choice 1K screen first.
+                                Its result decides whether we use the model as an agent, and whether it goes on to PRIME-2K.
+                            </MudText>
+                            <GradesGuide Bench="Store.Bench" Models="Store.Models" ModelsHref="@Frag("models")" OnGrade="SetGrade" />
+                        </MudContainer>
+                    </section>
+
+                    <section id="models" class="band">
+                        <MudContainer MaxWidth="MaxWidth.Large" Class="wrap">
+                            <MudText Typo="Typo.overline" HtmlTag="p" Color="Color.Primary" Class="eyebrow">Every model</MudText>
+                            <MudText Typo="Typo.h2" Class="mt-2 balance">All @Fmt.N(Store.Models.Count) @Fmt.Plural(Store.Models.Count, "model", "models")</MudText>
+                            <MudText Class="mud-text-secondary mt-3 measure">
+                                Open any model for its full Choice 1K result, its PRIME-2K status and the two showcase pieces it built.
+                            </MudText>
+
+                            <MudPaper Square="true" Elevation="0" Class="tools">
+                                <MudGrid Spacing="3" Class="align-center">
+                                    <MudItem xs="12" md="4">
+                                        <MudTextField T="string" Value="_q" ValueChanged="OnQuery" Immediate="true" Clearable="true"
+                                                      Variant="Variant.Outlined" Margin="Margin.Dense" Typo="Typo.body1" InputType="InputType.Search"
+                                                      Placeholder="Find a model, engine or quant" Adornment="Adornment.Start"
+                                                      AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Small" FullWidth="true"
+                                                      aria-label="Find a model, engine or quant" autocomplete="off" spellcheck="false" />
+                                    </MudItem>
+                                    <MudItem xs="12" md="5">
+                                        @* Round 3 D4: two split buttons. The primary button clears that filter; the arrow opens the choices. *@
+                                        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="splits" role="group" aria-label="Filters">
+                                            <MudSplitButton Label="@GradeLabel" OnClick="@(() => SetGrade("all"))" ToggleAriaLabel="Choose grade"
+                                                            Variant="Variant.Outlined" Color="Color.Default" Size="Size.Medium" DropShadow="false"
+                                                            Class="@($"split split-grade{(_grade != "all" ? " is-set" : "")}")">
+                                                @foreach (var g in GradeLabels)
+                                                {
+                                                    <MudMenuItem OnClick="@(() => SetGrade(g.Key))" Icon="@(_grade == g.Key ? Icons.Material.Filled.Check : Icons.Material.Filled.Remove)"
+                                                                 IconColor="@(_grade == g.Key ? Color.Inherit : Color.Transparent)" Class="@($"split-item grade-item-{g.Key}")">
+                                                        @g.Value <span class="chip-n num">@Fmt.N(_counts[g.Key])</span>
+                                                    </MudMenuItem>
+                                                }
+                                            </MudSplitButton>
+                                            <MudSplitButton Label="@VramLabel" OnClick="@(() => SetVram(0))" ToggleAriaLabel="Choose a total memory limit"
+                                                            Variant="Variant.Outlined" Color="Color.Default" Size="Size.Medium" DropShadow="false"
+                                                            Class="@($"split split-vram{(_vram != 0 ? " is-set" : "")}")">
+                                                @foreach (var gb in VramSizes)
+                                                {
+                                                    <MudMenuItem OnClick="@(() => SetVram(gb))" Icon="@(_vram == gb ? Icons.Material.Filled.Check : Icons.Material.Filled.Remove)"
+                                                                 IconColor="@(_vram == gb ? Color.Inherit : Color.Transparent)" Class="@($"split-item vram-item-{gb}")">
+                                                        @(gb == 0 ? "Any" : $"{gb} GB") <span class="chip-n num">@Fmt.N(VramCount(gb))</span>
+                                                    </MudMenuItem>
+                                                }
+                                            </MudSplitButton>
+                                        </MudStack>
+                                    </MudItem>
+                                    <MudItem xs="12" md="3">
+                                        <MudSelect T="string" Value="_sort" ValueChanged="OnSort" Label="Order" Variant="Variant.Outlined" Margin="Margin.Dense" Typo="Typo.body1"
+                                                   Dense="true" ToStringFunc="SortLabel" FullWidth="true">
+                                            @foreach (var s in SortLabels)
+                                            {
+                                                <MudSelectItem T="string" Value="@s.Key">@s.Value</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    </MudItem>
+                                </MudGrid>
+                            </MudPaper>
+
+                            <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary count" role="status" aria-live="polite">
+                                @(_list.Count != Store.Models.Count ? $"Showing {Fmt.N(_list.Count)} of {Fmt.N(Store.Models.Count)}." : "")
+                            </MudText>
+
+                            <MudGrid Spacing="4" Class="mt-1">
+                                @for (var i = 0; i < _list.Count; i++)
+                                {
+                                    var m = _list[i];
+                                    <MudItem xs="12" sm="6" md="4" @key="m.Key">
+                                        <ModelCard Model="m" Bars="Store.Bars" PrimeName="@PrimeName" Index="i" Href="@ModelHref(m.Key ?? "")" OnOpen="OnOpenClicked" />
+                                    </MudItem>
+                                }
+                            </MudGrid>
+
+                            @if (_list.Count == 0)
+                            {
+                                <MudPaper Outlined="true" Elevation="0" Class="empty">
+                                    <MudStack AlignItems="AlignItems.Center" Spacing="3">
+                                        @if (_vram != 0 && Store.Models.All(x => MemoryInfo.Min(x) is null))
+                                        {
+                                            <MudText Class="mud-text-secondary">No build has a total memory measurement yet.</MudText>
+                                        }
+                                        else
+                                        {
+                                            <MudText Class="mud-text-secondary">
+                                                No model matches@(_q.Trim().Length > 0 ? $" “{_q.Trim()}”" : "")@(_grade != "all" || _vram != 0 ? " in this filter" : "").
+                                            </MudText>
+                                        }
+                                        <MudButton Variant="Variant.Outlined" OnClick="ResetFilters">Show all models</MudButton>
+                                    </MudStack>
+                                </MudPaper>
+                            }
+                        </MudContainer>
+                    </section>
+                </main>
+            }
+
+            <footer class="foot">
+                <MudContainer MaxWidth="MaxWidth.Large" Class="wrap">
+                    @if (Store.Data is { } d)
+                    {
+                        <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary">
+                            Data: results.json@(string.IsNullOrEmpty(d.GeneratedAt) ? "" : ", generated " + Fmt.When(d.GeneratedAt)). This page re-reads it every minute and updates in place.
+                        </MudText>
+                        @if (_notes.Length > 0)
+                        {
+                            <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary mt-1">Power: @_notes</MudText>
+                        }
+                    }
+                    <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary mt-1">Memory settings: Total memory comes from a separate test at 128K context on one lane, not from the benchmark runs.</MudText>
+                    <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary mt-1">Measured on Strix Halo with 128 GB unified memory. The GPU / system RAM split shows where the engine placed memory. System RAM of 3 GB or less is shown as 0 GB. PCIe speed was not tested.</MudText>
+                    <div class="credit">
+                        <MudText Typo="Typo.subtitle2" HtmlTag="p">Powered by MudBlazor</MudText>
+                        <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary">
+                            Designed by Anthropic's Fable 5.2 and transformed using the
+                            <MudLink Href="https://mudmap.coderproject.org" Target="_blank" Typo="Typo.caption" UserAttributes="@(new Dictionary<string, object?> { ["rel"] = "noopener" })">Mud Maps</MudLink>
+                            transform skill.
+                        </MudText>
+                    </div>
+                </MudContainer>
+            </footer>
+        </MudMainContent>
+    </MudLayout>
+</MudBreakpointProvider>
+
+@* The model: a dialog over the page, full-screen on phones. Its address is #m=<key>. *@
+<MudDialog Visible="@(OpenModel is not null)" VisibleChanged="OnModelVisible" Options="@(_phone ? ModelOptionsPhone : ModelOptions)"
+           Class="model-dlg" TitleClass="dlg-bar" ContentClass="dlg-body" Gutters="false" OnKeyDown="OnModelKey" AriaLabelledBy="d-name">
+    <TitleContent>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary num">@_posText</MudText>
+            <MudSpacer />
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.ChevronLeft" Disabled="@(_prevKey is null)"
+                       OnClick="@(() => StepModel(_prevKey))" aria-label="Previous model">Prev</MudButton>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" EndIcon="@Icons.Material.Filled.ChevronRight" Disabled="@(_nextKey is null)"
+                       OnClick="@(() => StepModel(_nextKey))" aria-label="Next model">Next</MudButton>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="CloseModel">Close</MudButton>
+        </MudStack>
+    </TitleContent>
+    <DialogContent>
+        @if (OpenModel is { } m)
+        {
+            <ModelDetail @key="m.Key" Model="m" Bench="Store.Bench" OnShot="ShowShot" />
+        }
+    </DialogContent>
+</MudDialog>
+
+@* The screenshot viewer: full-screen and always dark, over the model dialog. *@
+<MudDialog Visible="@(_shot is not null)" VisibleChanged="OnViewerVisible" Options="ViewerOptions"
+           Class="viewer" TitleClass="vw-bar" ContentClass="vw-body" Gutters="false" OnKeyDown="OnViewerKey" AriaLabel="Screenshot viewer">
+    <TitleContent>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            @if (_shot is { } s)
+            {
+                <div class="vw-cap">
+                    <MudText Typo="Typo.body2" HtmlTag="p">@(char.ToUpperInvariant(s.Label[0]) + s.Label[1..])</MudText>
+                    <MudText Typo="Typo.caption" HtmlTag="p" Class="vw-sub">@(_shotAt + 1) of @_shots.Count@(OpenModel is { } om ? " · " + om.Name : "")</MudText>
+                </div>
+            }
+            <MudSpacer />
+            <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_shots.Count < 2)"
+                           OnClick="@(() => ShowShot(_shotAt - 1))" aria-label="Previous screenshot" />
+            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_shots.Count < 2)"
+                           OnClick="@(() => ShowShot(_shotAt + 1))" aria-label="Next screenshot" />
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="CloseViewer">Close</MudButton>
+        </MudStack>
+    </TitleContent>
+    <DialogContent>
+        @if (_shot is { } s)
+        {
+            <div class="@($"vw-stage{(s.Kind == "phone" ? " is-phone" : "")}")" @onclick="CloseViewer">
+                @if (_shotError)
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="vw-note">This screenshot could not be loaded.</MudAlert>
+                }
+                else if (!_shotLoaded)
+                {
+                    <MudStack Row="true" Justify="Justify.Center" AlignItems="AlignItems.Center" Spacing="2" Class="vw-note">
+                        <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Inherit" />
+                        <MudText Typo="Typo.body2">Loading the full screenshot…</MudText>
+                    </MudStack>
+                }
+                <span class="vw-frame" @onclick:stopPropagation="true">
+                    <MudImage @key="s.Src" Src="@s.Src" Alt="@(s.Label + " screenshot")" Fluid="true"
+                              Class="@(_shotLoaded ? "vw-img" : "vw-img d-none")" @onload="OnShotLoaded" @onerror="OnShotError" />
+                </span>
+            </div>
+        }
+    </DialogContent>
+</MudDialog>
+
+@code {
+    // The one place the GitHub link in the top bar points; change only this value to retarget it.
+    private const string GitHubUrl = "https://github.com/MudXtra/bench";
+
+    private static readonly ThemeChoice[] ThemeChoices = [ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Dark];
+
+    private static string ThemeLabel(ThemeChoice c) => c switch { ThemeChoice.Light => "Light", ThemeChoice.Dark => "Dark", _ => "System" };
+
+    private static string ThemeIcon(ThemeChoice c) => c switch
+    {
+        ThemeChoice.Light => Icons.Material.Filled.LightMode,
+        ThemeChoice.Dark => Icons.Material.Filled.DarkMode,
+        _ => Icons.Material.Filled.BrightnessAuto
+    };
+
+    /// <summary>Whatever path the site is served under; the page is the same at all of them.</summary>
+    [Parameter] public string? Path { get; set; }
+
+    private static readonly DialogOptions ModelOptions = new() { MaxWidth = MaxWidth.Large, FullWidth = true, CloseOnEscapeKey = true, BackdropClick = true, CloseButton = false };
+    private static readonly DialogOptions ModelOptionsPhone = ModelOptions with { FullScreen = true };
+    private static readonly DialogOptions ViewerOptions = new() { FullScreen = true, CloseOnEscapeKey = true, CloseButton = false };
+
+    private static readonly Dictionary<string, string> SortLabels = new()
+    {
+        ["listed"] = "As listed", ["speed"] = "Fastest first", ["questions"] = "Best questions score", ["name"] = "Name, A to Z",
+        ["vram"] = "Total memory required"
+    };
+    // Exclusive displayed grades; VRAM size 0 means any.
+    private static readonly Dictionary<string, string> GradeLabels = new()
+    {
+        ["all"] = "All", ["select"] = "Select", ["choice"] = "Choice", ["prime"] = "PRIME-2K"
+    };
+    private static readonly int[] VramSizes = [0, 32, 64, 128];
+    private static readonly Dictionary<string, string> HwLabel = new() { ["box"] = "Box", ["gpu"] = "GPU", ["memory"] = "Memory", ["os"] = "OS", ["chip"] = "Chip" };
+    private static readonly Dictionary<string, string> PwLabel = new() { ["bios_power_mode"] = "BIOS mode", ["os_tuning"] = "OS tuning", ["cpu"] = "CPU", ["gpu"] = "GPU" };
+
+    // What the reader chose.
+    private string _metric = "speed", _grade = "all", _q = "", _sort = "listed";
+    private int _vram;  // 0 = any; else show measured builds with Min VRAM <= _vram GB
+
+    // Worked out from the data.
+    private int _seenRevision;
+    private string _chipName = "", _codename = "", _primeTally = "", _notes = "";
+    private List<SpecTable.Row> _hw = [], _pw = [];
+    private Dictionary<string, int> _counts = new() { ["all"] = 0, ["choice"] = 0, ["select"] = 0, ["prime"] = 0 };
+    private List<ModelEntry> _list = [];
+    private bool _intro, _introDone;
+
+    // The open model. Blazor does not report same-page #links back to .NET, so the page keeps its own record.
+    private string? _openKey;   // the model the dialog shows
+    private string? _urlKey;    // the model named in the address bar
+    private int _depth;         // 1 when the dialog was opened by a click, so Close can go back
+    private string _posText = "";
+    private string? _prevKey, _nextKey;
+    private bool _phone;
+
+    // The screenshot viewer.
+    private List<Shot> _shots = [];
+    private int _shotAt;
+    private Shot? _shot;
+    private bool _shotLoaded, _shotError;
+
+    private PeriodicTimer? _timer;
+    private readonly CancellationTokenSource _stop = new();
+    private DotNetObjectReference<Home>? _self;
+
+    private bool _syncWarn => !Store.Live || Store.Failed;
+    private string PrimeName => string.IsNullOrEmpty(Store.Bench.Prime2K?.Name) ? "PRIME-2K" : Store.Bench.Prime2K.Name;
+    private ModelEntry? OpenModel => _openKey is null ? null : Store.Models.FirstOrDefault(m => m.Key == _openKey);
+
+    private RenderFragment Plate => @<div class="plate">
+        <MudDivider Class="plate-rule" />
+        <SpecTable Rows="_hw" />
+        @if (_pw.Count > 0)
+        {
+            <MudText Typo="Typo.overline" HtmlTag="h2" Class="mud-text-secondary plate-h">Power settings</MudText>
+            <SpecTable Rows="_pw" />
+        }
+        @if (_notes.Length > 0)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">@_notes</MudText>
+        }
+    </div>;
+
+    /* ---------- loading ---------- */
+
+    protected override async Task OnInitializedAsync()
+    {
+        Store.Checked += OnChecked;
+        Nav.LocationChanged += OnLocationChanged;
+        _urlKey = KeyFrom(Nav.Uri);
+        await Store.LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("resultsPage.watchVisible", _self);
+        _ = RefreshLoop();
+    }
+
+    // Re-read every minute, but not while the tab is hidden.
+    private async Task RefreshLoop()
+    {
+        _timer = new PeriodicTimer(ResultsStore.Refresh);
+        try
+        {
+            while (await _timer.WaitForNextTickAsync(_stop.Token))
+            {
+                if (!await JS.InvokeAsync<bool>("resultsPage.isHidden")) await Store.LoadAsync();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnTabVisible()
+    {
+        if (Store.CheckedAt is not { } t || DateTimeOffset.Now - t > ResultsStore.Refresh) await Store.LoadAsync();
+    }
+
+    private void OnChecked()
+    {
+        if (Store.Revision != _seenRevision)
+        {
+            _seenRevision = Store.Revision;
+            Summarize();
+            ApplyFilters();
+            if (!_introDone)
+            {
+                // One burst of motion on first load, then still.
+                _introDone = _intro = true;
+                _ = EndIntro();
+            }
+            SyncRoute();
+        }
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task EndIntro()
+    {
+        await Task.Delay(1900);
+        _intro = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /* ---------- hero numbers ---------- */
+
+    private void Summarize()
+    {
+        var h = Store.Data!.Hardware;
+        string? Str(System.Text.Json.JsonElement o, string k) =>
+            o.ValueKind == System.Text.Json.JsonValueKind.Object && o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+
+        var chip = Str(h, "chip") ?? "";
+        var x = System.Text.RegularExpressions.Regex.Match(chip, @"^(.*?)\s*\((.+)\)\s*$");
+        _chipName = x.Success ? x.Groups[1].Value : chip.Length > 0 ? chip : Str(h, "box") ?? "The test box";
+        _codename = string.Join(" · ", new[] { x.Success ? x.Groups[2].Value : null, Str(h, "box"), Str(h, "memory") }.Where(s => !string.IsNullOrEmpty(s)));
+
+        _hw = [];
+        _pw = [];
+        _notes = "";
+        if (chip.Length > 0) _hw.Add(new("Chip", chip));
+        if (h.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            foreach (var p in h.EnumerateObject())
+            {
+                if (p.Name is "power" or "chip" || p.Value.ValueKind != System.Text.Json.JsonValueKind.String) continue;
+                _hw.Add(new(HwLabel.GetValueOrDefault(p.Name) ?? Fmt.Human(p.Name), p.Value.GetString() ?? ""));
+            }
+            if (h.TryGetProperty("power", out var pw) && pw.ValueKind == System.Text.Json.JsonValueKind.Object)
+            {
+                foreach (var p in pw.EnumerateObject())
+                {
+                    if (p.Name == "notes" || p.Value.ValueKind != System.Text.Json.JsonValueKind.String) continue;
+                    _pw.Add(new(PwLabel.GetValueOrDefault(p.Name) ?? Fmt.Human(p.Name), p.Value.GetString() ?? ""));
+                }
+                _notes = Str(pw, "notes") ?? "";
+            }
+        }
+
+        var ms = Store.Models;
+        var grades = ms.ToLookup(Grades.DisplaySlug);
+        _counts = new()
+        {
+            ["all"] = ms.Count,
+            ["choice"] = grades["choice"].Count(),
+            ["select"] = grades["select"].Count(),
+            ["prime"] = grades["prime"].Count()
+        };
+        // "2 queued, 1 running": PRIME-2K runs counted by status, in the order they first appear.
+        var byStatus = new List<(string Status, int Count)>();
+        foreach (var m in ms.Where(m => m.Prime2K is not null))
+        {
+            var s = Grades.PrimeStatus(m.Prime2K!).ToLowerInvariant();
+            var at = byStatus.FindIndex(b => b.Status == s);
+            if (at < 0) byStatus.Add((s, 1)); else byStatus[at] = (s, byStatus[at].Count + 1);
+        }
+        _primeTally = string.Join(", ", byStatus.Select(b => Fmt.N(b.Count) + " " + b.Status));
+    }
+
+    /* ---------- model list ---------- */
+
+    private void ApplyFilters()
+    {
+        IEnumerable<ModelEntry> list = Store.Models.Where(m => _grade == "all" || Grades.DisplaySlug(m) == _grade);
+        // Unmeasured builds are hidden under a size filter: we can't say they fit.
+        if (_vram > 0) list = list.Where(m => FitsVram(m, _vram));
+        var q = _q.Trim().ToLowerInvariant();
+        if (q.Length > 0)
+        {
+            var words = q.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            list = list.Where(m =>
+            {
+                var hay = string.Join(" ", m.Name, m.Key, m.BaseModel, m.Engine, m.EngineVersion, m.Quant, m.Weights, m.About, Grades.Verdict(m),
+                    Grades.DisplaySlug(m) == "prime" ? PrimeName : "").ToLowerInvariant();
+                return words.All(w => hay.Contains(w, StringComparison.Ordinal));
+            });
+        }
+        // OrderBy is stable, like the browser's sort: ties keep the file order.
+        list = _sort switch
+        {
+            "speed" => list.OrderByDescending(m => m.Choice?.Speed?.DecodeTps ?? 0),
+            "questions" => list.OrderByDescending(m => m.Choice?.QuestionsPct ?? 0),
+            "name" => list.OrderBy(m => m.Name ?? "", NaturalComparer.Instance),
+            // Smallest Min VRAM first; unmeasured after every measured build (file order among ties).
+            "vram" => list.OrderBy(m => MemoryInfo.Min(m) is null ? 1 : 0).ThenBy(m => MemoryInfo.Min(m) ?? 0),
+            _ => list
+        };
+        _list = list.ToList();
+        UpdateDialogPosition();
+    }
+
+    private Task OnQuery(string? value) { _q = value ?? ""; ApplyFilters(); return Task.CompletedTask; }
+    private void OnSort(string? value) { _sort = value ?? "listed"; ApplyFilters(); }
+    private void SetGrade(string grade) { _grade = GradeLabels.ContainsKey(grade) ? grade : "all"; ApplyFilters(); }
+    private void SetVram(int gb) { _vram = gb; ApplyFilters(); }
+    private void ResetFilters() { _grade = "all"; _vram = 0; _q = ""; ApplyFilters(); }
+    private static bool FitsVram(ModelEntry m, int gb) => Fmt.UpTenth(MemoryInfo.Min(m)) is double x && x <= gb;  // the shown value decides
+    private int VramCount(int gb) => gb == 0 ? Store.Models.Count : Store.Models.Count(m => FitsVram(m, gb));
+    private string GradeLabel => $"Grade: {GradeLabels[_grade]} ({Fmt.N(_counts[_grade])})";
+    private string VramLabel => _vram == 0 ? "Memory: any" : $"Memory: fits {_vram} GB";
+    private static string SortLabel(string? key) => key is not null && SortLabels.TryGetValue(key, out var s) ? s : key ?? "";
+
+    /* ---------- routing: #m=<key> opens a model ---------- */
+
+    private string PageUrl => Nav.Uri.Split('#')[0];
+    private string Frag(string fragment) => PageUrl + "#" + fragment;
+    private string ModelHref(string key) => Frag("m=" + Uri.EscapeDataString(key));
+
+    private static string? KeyFrom(string uri)
+    {
+        var i = uri.IndexOf('#');
+        if (i < 0 || !uri.AsSpan(i + 1).StartsWith("m=") || uri.Length <= i + 3) return null;
+        return Uri.UnescapeDataString(uri[(i + 3)..]);
+    }
+
+    // Back, forward and any navigation Blazor does report.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _urlKey = KeyFrom(e.Location);
+        SyncRoute();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    // Make the dialog match the address.
+    private void SyncRoute()
+    {
+        if (Store.Data is null) return;
+        var m = _urlKey is null ? null : Store.Models.FirstOrDefault(x => x.Key == _urlKey);
+        if (m is not null)
+        {
+            if (_openKey != m.Key)
+            {
+                HideViewer();
+                _openKey = m.Key;
+            }
+        }
+        else
+        {
+            HideViewer();
+            _openKey = null;
+            _depth = 0;
+        }
+        UpdateDialogPosition();
+    }
+
+    // A chart row or a card was picked. The link itself moves the address to #m=<key>.
+    private void OnOpenClicked(string key)
+    {
+        if (Store.Models.All(m => m.Key != key)) return;
+        if (_openKey is null) _depth = 1;
+        _urlKey = _openKey = key;
+        HideViewer();
+        UpdateDialogPosition();
+    }
+
+    private async Task StepModel(string? key)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        HideViewer();
+        _urlKey = _openKey = key;
+        UpdateDialogPosition();
+        // Replace, not push: stepping through models leaves one entry to go back over.
+        Nav.NavigateTo(ModelHref(key), replace: true);
+        await Scroll.ScrollToTopAsync(".dlg-body", ScrollBehavior.Auto);
+    }
+
+    private async Task CloseModel()
+    {
+        HideViewer();
+        var inAddress = _urlKey is not null;
+        _openKey = _urlKey = null;
+        if (!inAddress) return;
+        if (_depth > 0)
+        {
+            _depth = 0;
+            await JS.InvokeVoidAsync("resultsPage.back");
+        }
+        else
+        {
+            Nav.NavigateTo(PageUrl, replace: true);
+        }
+    }
+
+    // Escape and a click outside the dialog arrive here.
+    private Task OnModelVisible(bool visible) => visible || _openKey is null ? Task.CompletedTask : CloseModel();
+
+    private Task OnModelKey(KeyboardEventArgs e)
+    {
+        if (_shot is not null || e.AltKey || e.CtrlKey || e.MetaKey) return Task.CompletedTask;
+        return e.Key switch
+        {
+            "ArrowLeft" => StepModel(_prevKey),
+            "ArrowRight" => StepModel(_nextKey),
+            _ => Task.CompletedTask
+        };
+    }
+
+    private void UpdateDialogPosition()
+    {
+        _prevKey = _nextKey = null;
+        _posText = "";
+        if (_openKey is null) return;
+        var order = _list.Select(m => m.Key).ToList();
+        if (!order.Contains(_openKey)) order = Store.Models.Select(m => m.Key).ToList();
+        var at = order.IndexOf(_openKey);
+        if (at < 0) return;
+        _posText = $"Model {Fmt.N(at + 1)} of {Fmt.N(order.Count)}";
+        _prevKey = at > 0 ? order[at - 1] : null;
+        _nextKey = at < order.Count - 1 ? order[at + 1] : null;
+    }
+
+    private void OnBreakpoint(Breakpoint b) => _phone = b == Breakpoint.Xs;
+
+    /* ---------- screenshot viewer ---------- */
+
+    private void ShowShot(int at)
+    {
+        if (OpenModel is not { } m) return;
+        _shots = Shots.Of(m, p => Ui.IsRevealed(m.Key, p.Piece));  // the viewer never steps into an unrevealed warned piece
+        if (_shots.Count == 0) return;
+        _shotAt = ((at % _shots.Count) + _shots.Count) % _shots.Count;
+        var next = _shots[_shotAt];
+        if (_shot?.Src != next.Src) _shotLoaded = _shotError = false;
+        _shot = next;
+    }
+
+    private void HideViewer() => _shot = null;
+    private void CloseViewer() => HideViewer();
+    private void OnViewerVisible(bool visible) { if (!visible) HideViewer(); }
+    private void OnShotLoaded() => _shotLoaded = true;
+    private void OnShotError() => _shotError = true;
+
+    private void OnViewerKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "ArrowLeft") ShowShot(_shotAt - 1);
+        else if (e.Key == "ArrowRight") ShowShot(_shotAt + 1);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Store.Checked -= OnChecked;
+        Nav.LocationChanged -= OnLocationChanged;
+        await _stop.CancelAsync();
+        _timer?.Dispose();
+        _self?.Dispose();
+        _stop.Dispose();
+    }
+}

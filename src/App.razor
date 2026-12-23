@@ -1,0 +1,33 @@
+@implements IDisposable
+@inject UiState Ui
+
+@* One theme state (UiState). MudBlazor sets its own dark flag before it notifies, so it only watches the system while System is
+   chosen; a forced Light or Dark can never be flipped by the operating system. *@
+<MudThemeProvider @ref="_themeProvider" Theme="AppTheme.Theme" IsDarkMode="Ui.Dark"
+                  ObserveSystemDarkModeChange="@(Ui.Choice == ThemeChoice.System)" />
+<MudPopoverProvider />
+<MudDialogProvider />
+
+@* One page. Every path under the base folder (including index.html) shows it. *@
+<Router AppAssembly="typeof(App).Assembly">
+    <Found Context="route">
+        <RouteView RouteData="route" />
+    </Found>
+</Router>
+
+@code {
+    private MudThemeProvider? _themeProvider;
+
+    protected override void OnInitialized() => Ui.ThemeChanged += OnThemeChanged;
+
+    public void Dispose() => Ui.ThemeChanged -= OnThemeChanged;
+
+    private void OnThemeChanged() => InvokeAsync(StateHasChanged);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _themeProvider is null) return;
+        // Registered once. The handler is a no-op unless System is chosen.
+        await _themeProvider.WatchSystemDarkModeAsync(Ui.OnSystemDarkChangedAsync);
+    }
+}

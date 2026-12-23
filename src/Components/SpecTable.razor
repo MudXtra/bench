@@ -1,0 +1,18 @@
+@* Label and value rows: the hardware plate and a model's build. *@
+<MudSimpleTable Elevation="0" Dense="true" Class="spec">
+    <tbody>
+        @foreach (var r in Rows)
+        {
+            <tr>
+                <th scope="row">@r.Label</th>
+                <td class="@(r.Mono ? "mono" : null)">@r.Value</td>
+            </tr>
+        }
+    </tbody>
+</MudSimpleTable>
+
+@code {
+    public sealed record Row(string Label, string Value, bool Mono = false);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Row> Rows { get; set; } = [];
+}

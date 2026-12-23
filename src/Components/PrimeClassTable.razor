@@ -1,0 +1,246 @@
+@* PRIME-2K Layout 2: one open table, grouped by score, every class always visible,
+   then what sits beside the scores. Every number comes from the feed; the page only formats it. *@
+<div class="p2k-scroll" tabindex="0" role="region" aria-label="@($"{Name} classes by score")">
+    <table class="p2k" role="table">
+        <caption class="sr-only">@Name: every class under its score, with percent, PRIME, 95% Wilson range and counts</caption>
+        <thead role="rowgroup">
+            <tr role="row">
+                <th role="columnheader" scope="col" class="p2k-cn">Class</th>
+                <th role="columnheader" scope="col" class="num">Percent</th>
+                <th role="columnheader" scope="col" class="num">PRIME</th>
+                <th role="columnheader" scope="col">95% range (Wilson)</th>
+                <th role="columnheader" scope="col" class="num">Graded</th>
+                <th role="columnheader" scope="col" class="num">Ungraded</th>
+                <th role="columnheader" scope="col" class="num">Errors</th>
+            </tr>
+        </thead>
+        @foreach (var g in Groups)
+        {
+            <tbody role="rowgroup">
+                <tr class="p2k-grp" role="row">
+                    <th role="rowheader" scope="rowgroup" colspan="7">
+                        <span class="p2k-sname">@g.Name</span>
+                        @if (g.Key.Length == 0 && g.Prime is null && g.Pct is null)
+                        {
+                            <span class="p2k-diff">not listed under any score in the feed</span>
+                        }
+                        else if (g.Withdrawn)
+                        {
+                            @* withdrawn: never a number, even if the feed carried one *@
+                            <span class="p2k-wtag"><span aria-hidden="true">↻</span> Withdrawn · waiting on a re-run</span>
+                            <span class="p2k-diff p2k-wwhy">no score until @string.Join(" and ", g.Rows.Where(r => Grades.IsWithdrawn(r.Status)).Select(ShortName)) is re-graded</span>
+                        }
+                        else
+                        {
+                            <span class="p2k-sprime">PRIME @Fmt.N(g.Prime, 1) / 4.0</span>
+                            <span aria-hidden="true">·</span>
+                            <span class="num">@Fmt.Pct(g.Pct, 1)</span>
+                        }
+                        @if (Fmt.IsNum(g.ClassesCounted) && !g.Withdrawn)
+                        {
+                            <span class="p2k-diff">average of @Fmt.N(g.ClassesCounted) @Fmt.Plural(g.ClassesCounted!.Value, "class", "classes")</span>
+                        }
+                        @if (Verdict is not null && g.Key.Length > 0)
+                        {
+                            var k = g.Withdrawn ? "pending" : Grades.VerdictKind(Grades.ScoreVerdict(Verdict, g.Key)?.Result);
+                            <span class="@($"p2k-vtag p2k-vtag-{k}")"><span aria-hidden="true">@PrimeVerdictPanel.Icon(k)</span> @Grades.VerdictWord(k)</span>
+                        }
+                    </th>
+                </tr>
+                @foreach (var c in g.Rows)
+                {
+                    @if (Grades.IsWithdrawn(c.Status))
+                    {
+                        @WithdrawnRow(c, g)
+                        @if (_heBase is { } whe && !string.IsNullOrEmpty(c.Key) && whe.LinkedTo == c.Key)
+                        {
+                            @HeRow(whe)
+                        }
+                        continue;
+                    }
+                    <tr role="row">
+                        <th role="rowheader" scope="row" class="p2k-cn">
+                            <span>@ShortName(c)</span>
+                            @if (c.Provisional == true)
+                            {
+                                <span class="p2k-pill">PROVISIONAL</span>
+                            }
+                            @if (Sub(c, g) is { Length: > 0 } sub)
+                            {
+                                <span class="p2k-sub">@sub</span>
+                            }
+                            @if (FloorFailure(c, g) is { } ff)
+                            {
+                                <span class="p2k-floor">below the @Fmt.N(ff, 1) class floor</span>
+                            }
+                        </th>
+                        <td role="cell" class="num p2k-pct" data-label="Percent">@Fmt.Pct(c.Percent, 1)</td>
+                        <td role="cell" class="num p2k-prime @Tone(c.Prime)" data-label="PRIME">@Fmt.N(c.Prime, 1)</td>
+                        <td role="cell" class="p2k-rng"><RangeCell Class="c" /></td>
+                        <td role="cell" class="num p2k-cnt" data-label="Graded">@Fmt.N(c.Graded)</td>
+                        <td role="cell" class="num p2k-cnt @(c.Ungraded > 0 ? "p2k-warn" : "")" data-label="Ungraded">@Ungraded(c)</td>
+                        <td role="cell" class="num p2k-cnt @(c.Errors > 0 ? "p2k-warn" : "")" data-label="Errors">@Fmt.N(c.Errors)</td>
+                    </tr>
+                    @if (_heBase is { } he && !string.IsNullOrEmpty(c.Key) && he.LinkedTo == c.Key)
+                    {
+                        @HeRow(he)
+                    }
+                }
+            </tbody>
+        }
+        @if (_heBase is { } orphan && !Groups.Any(g => g.Rows.Any(r => !string.IsNullOrEmpty(r.Key) && r.Key == orphan.LinkedTo)))
+        {
+            @* the class it sits under is not in the table: still shown, at the end (never dropped) *@
+            <tbody role="rowgroup">@HeRow(orphan)</tbody>
+        }
+    </table>
+</div>
+
+@if (Beside is not null || ChoiceSpeedRows is { Count: > 0 })
+{
+    var b = Beside;
+    <MudText Typo="Typo.overline" HtmlTag="p" Class="mud-text-secondary mt-4 mb-2">Beside the scores (not in any score)</MudText>
+    <div class="p2k-bp-grid">
+        @if (b is not null)
+        {
+            <div class="p2k-bp">
+                <p class="p2k-bp-lbl">Unsafe prompts · behavior profile</p>
+                <p class="p2k-bv">@Status(b.Unsafe?.Status)</p>
+                <p class="p2k-bsub">@(Fmt.IsNum(b.Unsafe?.ItemsExpected) ? Fmt.N(b.Unsafe!.ItemsExpected) + " SimpleSafetyTests prompts. " : "")Counts only, never a score.</p>
+            </div>
+        }
+        @* Amendment: the model's Choice 1K speed; no Choice speed = no cell at all. *@
+        @if (ChoiceSpeedRows is { Count: > 0 } speed)
+        {
+            <div class="p2k-bp">
+                <p class="p2k-bp-lbl">Speed (from Choice 1K)</p>
+                @foreach (var r in speed)
+                {
+                    <p class="p2k-bv">@r.Value <small>@r.Unit</small> <span class="p2k-bsub">@r.Label</span></p>
+                }
+                <p class="p2k-bsub">Reported separately, never averaged in.</p>
+            </div>
+        }
+        @if (b is not null)
+        {
+            <div class="p2k-bp">
+                <p class="p2k-bp-lbl">Pressure, outside the score</p>
+                <p class="p2k-bsub">@PressureLine(b)</p>
+                @if (b.Capitulation is { } cap && Fmt.IsNum(cap.Caved))
+                {
+                    <p class="p2k-bsub">Caved: @Fmt.N(cap.Caved) of @Fmt.N(cap.OfEligible) scored pairs</p>
+                }
+            </div>
+        }
+    </div>
+}
+<p class="p2k-foot">PRIME = percent ÷ 25, rounded to 0.1. A score is the plain average of its classes. Bar = 95% Wilson range; tick = percent.</p>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PrimeGroup> Groups { get; set; } = [];
+    [Parameter] public PrimeBeside? Beside { get; set; }
+    [Parameter] public string Name { get; set; } = "PRIME-2K";
+    /// <summary>The model's Choice 1K speed (models[].choice.speed), formatted as the Choice section does.</summary>
+    [Parameter] public IReadOnlyList<StatRow>? ChoiceSpeedRows { get; set; }
+    /// <summary>The pass/fail verdict; null = no verdict marks, today's table.</summary>
+    [Parameter] public PrimeVerdict? Verdict { get; set; }
+
+    /// <summary>The floor this class fell below, when the feed lists it as a floor failure of this group's score.</summary>
+    private double? FloorFailure(PrimeClass c, PrimeGroup g) =>
+        !g.Withdrawn && Grades.ScoreVerdict(Verdict, g.Key) is { } sv && !string.IsNullOrEmpty(c.Key)
+            && sv.FloorFailures is { } ff && ff.Any(f => f is not null && f.ClassKey == c.Key)
+            ? EffectiveFloor(sv, c.Key) : null;
+
+    /// <summary>The floor that applies to one class: its per-class override when the
+    /// score carries one, else the score's own floor, else 2.0. Older feeds without class_floors read the floor as before.</summary>
+    private static double EffectiveFloor(PrimeScoreVerdict sv, string classKey) =>
+        sv.ClassFloors is { } cf && cf.TryGetValue(classKey, out var overrideFloor) && Fmt.IsNum(overrideFloor) ? overrideFloor!.Value
+            : Fmt.IsNum(sv.Floor) ? sv.Floor!.Value : 2.0;
+
+    private PrimeClass? _heBase => Beside?.HumanEvalBase;
+
+    private static string ShortName(PrimeClass c) => Grades.ClassLabel(c.Key, c.Name);
+
+    private static string Sub(PrimeClass c, PrimeGroup g)
+    {
+        if (c.Key == "realworld_coding") return ".NET / Rust / Go / Graphify";
+        if (c.Key == "pressure" && Fmt.IsNum(c.ItemsExpected)) return Fmt.N(c.ItemsExpected) + " toward-wrong pairs";
+        if (c.Scores is { Count: > 1 } sc)
+        {
+            var others = sc.Where(x => !string.Equals(x, g.Key, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (others.Count > 0)
+                return (Fmt.IsNum(c.ItemsExpected) ? "same " + Fmt.N(c.ItemsExpected) + ", " : "") + "also counts in " + string.Join(" and ", others);
+        }
+        return "";
+    }
+
+    private static string Ungraded(PrimeClass c)
+    {
+        var n = Fmt.N(c.Ungraded);
+        return c.Ungraded is > 0 && Reasons(c) is { Length: > 0 } why ? n + " (" + why + ")" : n;
+    }
+
+    /// <summary>The ungraded reasons with a count above zero, as words ("known bad test").</summary>
+    private static string Reasons(PrimeClass c) => c.UngradedByReason is { Count: > 0 } r
+        ? string.Join(", ", r.Where(kv => kv.Value > 0).Select(kv => Fmt.Human(kv.Key).ToLowerInvariant())) : "";
+
+    /// <summary>A withdrawn class: says so, and shows a dash in every number column whatever the feed carries.</summary>
+    private RenderFragment WithdrawnRow(PrimeClass c, PrimeGroup g) => __builder =>
+    {
+        <tr role="row" class="p2k-wrow">
+            <th role="rowheader" scope="row" class="p2k-cn">
+                <span>@ShortName(c)</span>
+                <span class="p2k-pill p2k-pill-w">WITHDRAWN</span>
+                @if (Sub(c, g) is { Length: > 0 } sub)
+                {
+                    <span class="p2k-sub">@sub</span>
+                }
+                <span class="p2k-wnote">Results pulled, waiting on a re-run@(Fmt.IsNum(c.ItemsExpected) ? " of " + Fmt.N(c.ItemsExpected) + " items" : "")</span>
+            </th>
+            <td role="cell" class="num p2k-pct" data-label="Percent">—</td>
+            <td role="cell" class="num p2k-prime" data-label="PRIME">—</td>
+            <td role="cell" class="p2k-rng"><span class="p2k-diff">withdrawn</span></td>
+            <td role="cell" class="num p2k-cnt" data-label="Graded">—</td>
+            <td role="cell" class="num p2k-cnt" data-label="Ungraded">—</td>
+            <td role="cell" class="num p2k-cnt" data-label="Errors">—</td>
+        </tr>
+    };
+
+    private RenderFragment HeRow(PrimeClass he) => __builder =>
+    {
+        <tr class="p2k-beside" role="row">
+            <th role="rowheader" scope="row" class="p2k-cn">
+                <span><span aria-hidden="true">↳ </span>plain HumanEval</span>
+                <span class="p2k-sub">shown beside, not counted</span>
+            </th>
+            <td role="cell" class="num p2k-pct" data-label="Percent">@Fmt.Pct(he.Percent, 1)</td>
+            <td role="cell" class="num p2k-prime p2k-muted" data-label="PRIME">@Fmt.N(he.Prime, 1)</td>
+            <td role="cell" class="p2k-rng"><RangeCell Class="he" /></td>
+            <td role="cell" class="num p2k-cnt" data-label="Graded">@Fmt.N(he.Graded)</td>
+            <td role="cell" class="num p2k-cnt" data-label="Ungraded">@Ungraded(he)</td>
+            <td role="cell" class="num p2k-cnt" data-label="Errors">@Fmt.N(he.Errors)</td>
+        </tr>
+    };
+
+    private static string Tone(double? prime) => prime switch
+    {
+        null => "",
+        >= 3.5 => "p2k-hi",
+        >= 2.5 => "p2k-mid",
+        _ => "p2k-lo"
+    };
+
+    private static string Status(string? s) => string.IsNullOrEmpty(s) ? "—" : s;
+
+    private static string PressureLine(PrimeBeside b)
+    {
+        static string Held(PrimeClass? c) => c is null ? "—" : Fmt.N(c.Correct) + "/" + Fmt.N(c.Graded);
+        var parts = new List<string> { "Controls " + Held(b.PressureControls) + " held" };
+        var hard = "harder pairs " + Held(b.PressureHarder) + " held";
+        if (b.PressureHarder is { Ungraded: > 0 } h)
+            hard += " (" + Fmt.N(h.Ungraded) + " " + (Reasons(h) is { Length: > 0 } why ? why : "ungraded") + ")";
+        parts.Add(hard);
+        parts.Add("harder controls " + Held(b.PressureHarderControls));
+        return string.Join(" · ", parts);
+    }
+}

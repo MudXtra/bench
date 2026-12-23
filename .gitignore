@@ -1,0 +1,15 @@
+src/bin/
+src/obj/
+publish/
+publish-fixture/
+publish-plain/
+site/
+.dotnet-home/
+.nuget-packages/
+site-nosnap/
+.nosnap/
+node_modules/
+.chrome-profile*/
+backend/state/
+__pycache__/
+*.pyc

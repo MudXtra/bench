@@ -1,0 +1,23 @@
+@* A 95% Wilson range as a bar with a tick at the percent, plus the numbers. Values are percents (0-100) from the feed. *@
+@if (Grades.Pair(Class.Wilson95) is { } w)
+{
+    var lo = Math.Clamp(w.Lo, 0, 100);
+    var hi = Math.Clamp(w.Hi, lo, 100);
+    var label = "95% Wilson range " + Fmt.N(w.Lo, 1) + " to " + Fmt.N(w.Hi, 1) + "%" + (Fmt.IsNum(Class.Percent) ? ", percent " + Fmt.Pct(Class.Percent, 1) : "");
+    <div class="p2k-rb" role="img" aria-label="@label" title="@label">
+        <span class="p2k-ci" style="left:@(Fmt.Css(lo))%;width:@(Fmt.Css(hi - lo))%"></span>
+        @if (Fmt.IsNum(Class.Percent))
+        {
+            <span class="p2k-pt" style="left:@(Fmt.Css(Math.Clamp(Class.Percent!.Value, 0, 100)))%"></span>
+        }
+    </div>
+    <div class="p2k-rt" aria-hidden="true">@Fmt.N(w.Lo, 1)–@Fmt.N(w.Hi, 1)%</div>
+}
+else
+{
+    <span class="mud-text-secondary">—</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public PrimeClass Class { get; set; } = default!;
+}

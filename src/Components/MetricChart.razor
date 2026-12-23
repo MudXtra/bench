@@ -1,0 +1,181 @@
+@* The ranked chart in the hero: one row per model, a bar (or a dot with its confidence interval) and the grade. *@
+<MudPaper Outlined="true" Elevation="0" Class="chart" role="group" aria-labelledby="chart-h">
+    <MudStack Row="true" Wrap="Wrap.Wrap" Justify="Justify.SpaceBetween" AlignItems="AlignItems.End" Spacing="3">
+        <div>
+            <MudText Typo="Typo.h3" HtmlTag="h2" id="chart-h">How each model ran on it</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mt-1">@M.Sub</MudText>
+        </div>
+        <MudToggleGroup T="string" Value="Metric" ValueChanged="OnMetric" SelectionMode="SelectionMode.SingleSelection"
+                        Color="Color.Dark" Size="Size.Small" Outlined="true" Delimiters="false"
+                        Class="seg" SelectedClass="seg-on" aria-label="Chart metric">
+            <MudToggleItem Value="@("speed")" Text="Speed" />
+            <MudToggleItem Value="@("questions")" Text="Questions" />
+            <MudToggleItem Value="@("ttft")" Text="First token" />
+        </MudToggleGroup>
+    </MudStack>
+
+    @if (_rows.Count == 0)
+    {
+        <MudText Typo="Typo.caption" Class="mud-text-secondary mt-3">No results for this measure yet.</MudText>
+    }
+    else
+    {
+        <div class="axis" aria-hidden="true">
+            <span class="ax-name">Model</span>
+            <span class="ax-track">
+                @for (var k = 0; k < _ticks.Count; k++)
+                {
+                    var t = _ticks[k];
+                    <span style="left:@Fmt.Css(Pos(t))%" class="@(t == _barAt ? "is-bar" : null) @((k - _keep) % 2 != 0 ? "thin" : null)">@Fmt.N(t)</span>
+                }
+            </span>
+            <span class="ax-val">@M.Head</span>
+            <span class="ax-grade">Grade</span>
+        </div>
+
+        <MudStack Spacing="0" HtmlTag="ol" Class="rows" Style="@_gridStyle">
+            @for (var i = 0; i < _rows.Count; i++)
+            {
+                var r = _rows[i];
+                var slug = Grades.DisplaySlug(r.Model);
+                var verdict = slug == "prime" ? PrimeName : Grades.Verdict(r.Model);
+                var key = r.Model.Key ?? "";
+                <li @key="key">
+                    <MudLink Href="@HrefFor(key)" OnClick="@(() => OnOpen.InvokeAsync(key))" Color="Color.Inherit" Underline="Underline.None"
+                             Class="@($"row row-{slug}")" Style="@($"--i:{i}")"
+                             aria-label="@($"{r.Model.Name}: {M.Fmt(r.Value)}{(M.Unit.Length > 0 ? " " + M.Unit : "")}{(verdict.Length > 0 ? ", graded " + verdict : "")}. Open details.")">
+                        <span class="row-grid">
+                            <MudText Typo="Typo.subtitle2" HtmlTag="span" Class="rn">@r.Model.Name</MudText>
+                            <span class="track">
+                                @if (M.Dots)
+                                {
+                                    @if (_barAt is { } bar)
+                                    {
+                                        <span class="thr" style="--x:@Fmt.Css(Pos(bar))%"></span>
+                                    }
+                                    @if (Grades.Pair(r.Model.Choice?.QuestionsCi) is { } ci)
+                                    {
+                                        <span class="ci" style="--a:@Fmt.Css(Pos(ci.Lo))%;--b:@Fmt.Css(Pos(ci.Hi))%"></span>
+                                    }
+                                    <span class="dot" style="--x:@Fmt.Css(Pos(r.Value))%"></span>
+                                }
+                                else
+                                {
+                                    <span class="bar" style="--w:@Fmt.Css(Pos(r.Value))%"></span>
+                                }
+                            </span>
+                            <MudText Typo="Typo.subtitle2" HtmlTag="span" Class="rv num">@M.Fmt(r.Value)</MudText>
+                            <span class="rg">
+                                @if (verdict.Length > 0)
+                                {
+                                    <GradeChip Kind="@slug" Text="@verdict" Title="@(slug == "prime" ? Grades.PrimeScopeLine : Grades.ChoiceScope(r.Model))" />
+                                }
+                            </span>
+                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Class="go" aria-hidden="true" />
+                        </span>
+                    </MudLink>
+                </li>
+            }
+        </MudStack>
+
+        <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="4" Class="chart-foot mud-text-secondary">
+            <MudText Typo="Typo.caption" Class="key"><i class="key-c"></i>Choice</MudText>
+            <MudText Typo="Typo.caption" Class="key"><i class="key-s"></i>Select</MudText>
+            <MudText Typo="Typo.caption" Class="key"><i class="key-p"></i>@PrimeName</MudText>
+            @if (M.Dots)
+            {
+                <MudText Typo="Typo.caption">
+                    Whiskers show the confidence interval.
+                    @if (_barAt is { } bar)
+                    {
+                        <text> Dashed line: the @Fmt.N(bar)% bar.</text>
+                    }
+                    Axis starts at @Fmt.N(_lo)%.
+                </MudText>
+            }
+            <MudText Typo="Typo.caption">Pick a row to open that model.</MudText>
+        </MudStack>
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ModelEntry> Models { get; set; } = [];
+    [Parameter] public ChoiceBars? Bars { get; set; }
+    [Parameter] public string PrimeName { get; set; } = "PRIME-2K";
+    [Parameter] public string Metric { get; set; } = "speed";
+    [Parameter] public EventCallback<string> MetricChanged { get; set; }
+    /// <summary>The address that opens a model, for its key.</summary>
+    [Parameter, EditorRequired] public Func<string, string> HrefFor { get; set; } = _ => "";
+    [Parameter] public EventCallback<string> OnOpen { get; set; }
+
+    private sealed record MetricDef(string Sub, string Unit, string Head, bool Low, bool Dots, Func<ModelEntry, double?> Get, Func<double, string> Fmt);
+    private sealed record Row(ModelEntry Model, double Value);
+
+    private static readonly Dictionary<string, MetricDef> Metrics = new()
+    {
+        ["speed"] = new("Decode speed in tokens per second, fastest first.", "tok/s", "tok/s", false, false,
+            m => m.Choice?.Speed?.DecodeTps, v => Fmt.N(v, 1)),
+        ["questions"] = new("Share of the graded questions answered correctly, best first.", "", "Score", false, true,
+            m => m.Choice?.QuestionsPct, v => Fmt.Pct(v, 1)),
+        ["ttft"] = new("Wait for the first token in milliseconds, shortest first.", "ms", "ms", true, false,
+            m => Fmt.IsNum(m.Choice?.Speed?.TtftS) ? m.Choice!.Speed!.TtftS * 1000 : null, v => Fmt.N(v))
+    };
+
+    private MetricDef M => Metrics.GetValueOrDefault(Metric) ?? Metrics["speed"];
+    private List<Row> _rows = [];
+    private List<double> _ticks = [];
+    private double _lo, _hi = 1;
+    private double? _barAt;
+    private int _keep;
+    private string _gridStyle = "";
+
+    protected override void OnParametersSet()
+    {
+        var m = M;
+        _rows = Models.Select(x => (Model: x, Value: m.Get(x))).Where(x => Fmt.IsNum(x.Value))
+            .Select(x => new Row(x.Model, x.Value!.Value)).ToList();
+        // A stable sort, like the browser's: ties keep the file order.
+        _rows = (m.Low ? _rows.OrderBy(r => r.Value) : _rows.OrderByDescending(r => r.Value)).ToList();
+        _ticks = [];
+        _barAt = null;
+        _keep = 0;
+        _lo = 0;
+        if (_rows.Count == 0) return;
+
+        double step;
+        if (m.Dots)
+        {
+            var least = _rows.Min(r => Grades.Pair(r.Model.Choice?.QuestionsCi) is { } c ? Math.Min(c.Lo, r.Value) : r.Value);
+            _lo = Math.Max(0, Math.Floor((least - 1) / 5) * 5);
+            _hi = 100;
+            step = _hi - _lo > 30 ? 10 : 5;
+        }
+        else
+        {
+            var most = _rows.Max(r => r.Value);
+            step = NiceStep(most / 5);
+            if (!(step > 0)) step = 1;
+            _hi = Math.Ceiling(most / step) * step;
+            if (!(_hi > 0)) _hi = 1;
+        }
+        for (var t = _lo; t <= _hi + step / 1000; t += step) _ticks.Add(Math.Round(t * 1000) / 1000);
+        if (m.Dots && Fmt.IsNum(Bars?.QuestionsPct) && Bars!.QuestionsPct > _lo) _barAt = Bars.QuestionsPct;
+        _keep = Math.Max(0, _barAt is { } b ? _ticks.IndexOf(b) : -1);
+        // Faint vertical lines behind every track, one per axis tick.
+        _gridStyle = "--grid:" + string.Join(",", _ticks.Select(t =>
+            $"linear-gradient(var(--mud-palette-lines-default),var(--mud-palette-lines-default)) {Fmt.Css(Pos(t))}% 0/1px 100% no-repeat"));
+    }
+
+    private double Pos(double v) => Math.Clamp((v - _lo) / (_hi - _lo) * 100, 0, 100);
+
+    private static double NiceStep(double x)
+    {
+        if (!(x > 0)) return 0;
+        var p = Math.Pow(10, Math.Floor(Math.Log10(x)));
+        var f = x / p;
+        return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+    }
+
+    private Task OnMetric(string? value) =>
+        string.IsNullOrEmpty(value) || value == Metric ? Task.CompletedTask : MetricChanged.InvokeAsync(value);
+}

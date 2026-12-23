@@ -1,0 +1,15 @@
+@* One small square per project run, filled for a run that passed. Decorative: the count is written next to it. *@
+@if (Fmt.IsNum(Passed) && Fmt.IsNum(Total) && Total <= 8)
+{
+    <span class="pips" aria-hidden="true">
+        @for (var i = 0; i < Total; i++)
+        {
+            <MudIcon Icon="@(i < Passed ? Icons.Material.Filled.Square : Icons.Material.Filled.CropSquare)" Size="Size.Small" Class="pip" />
+        }
+    </span>
+}
+
+@code {
+    [Parameter] public double? Passed { get; set; }
+    [Parameter] public double? Total { get; set; }
+}

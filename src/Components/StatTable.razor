@@ -1,0 +1,28 @@
+@* Measured values with their unit, right-aligned: speed and PRIME-2K results. *@
+<MudSimpleTable Elevation="0" Dense="true" Class="kv">
+    <tbody>
+        @foreach (var r in Rows)
+        {
+            <tr>
+                <th scope="row">
+                    @r.Label
+                    @if (r.Hint.Length > 0)
+                    {
+                        <MudText Typo="Typo.caption" HtmlTag="small" Class="kv-hint">@r.Hint</MudText>
+                    }
+                </th>
+                <td>
+                    @r.Value
+                    @if (r.Unit.Length > 0)
+                    {
+                        <small> @r.Unit</small>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</MudSimpleTable>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<StatRow> Rows { get; set; } = [];
+}

@@ -1,0 +1,23 @@
+@* A grade label: Choice, Select, PRIME-2K or anything else the data names. *@
+<MudChip T="string" Label="true" Size="Size.Small" Variant="_variant" Color="_color"
+         Class="@($"grade grade-{Kind} {Class}")" Style="@Style" title="@(string.IsNullOrEmpty(Title) ? null : Title)">@Text</MudChip>
+
+@code {
+    /// <summary>"choice", "select", "prime" or "other".</summary>
+    [Parameter, EditorRequired] public string Kind { get; set; } = "other";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Style { get; set; }
+    /// <summary>Optional tooltip (native title).</summary>
+    [Parameter] public string? Title { get; set; }
+
+    private Variant _variant => Kind == "choice" ? Variant.Filled : Variant.Outlined;
+
+    private Color _color => Kind switch
+    {
+        "choice" => Color.Primary,
+        "select" => Color.Secondary,
+        "prime" => Color.Tertiary,
+        _ => Color.Default
+    };
+}

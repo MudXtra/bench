@@ -1,0 +1,181 @@
+@* One model in the list. The whole card is a link that opens the model. *@
+<MudLink Href="@Href" OnClick="@(() => OnOpen.InvokeAsync(Model.Key ?? ""))" Color="Color.Inherit" Underline="Underline.None" Class="card-link">
+    <MudCard Outlined="true" Elevation="0" Class="mcard mud-height-full">
+        @if (_pieces.Count > 0)
+        {
+            <MudGrid Spacing="1" Class="thumbs">
+                @foreach (var p in _pieces)
+                {
+                    var title = string.IsNullOrEmpty(p.Title) ? Fmt.Human(p.Piece) : p.Title;
+                    var src = Thumb(p);
+                    <MudItem xs="6">
+                        @if (src is not null && Shots.Warned(p))
+                        {
+                            @* A warned piece: a neutral tile instead of its image. The model opens as usual; the shots show after "Show anyway". *@
+                            <div class="th th-none th-warn">
+                                <MudText Typo="Typo.overline" HtmlTag="em" Class="th-none-word">Content warning</MudText>
+                                <MudText Typo="Typo.overline" HtmlTag="b" Class="th-tag">@title</MudText>
+                            </div>
+                        }
+                        else if (src is not null)
+                        {
+                            <div class="th">
+                                <MudImage Src="@src" Alt="" Width="480" Height="300" ObjectFit="ObjectFit.Cover" ObjectPosition="ObjectPosition.Top" decoding="async" />
+                                <MudText Typo="Typo.overline" HtmlTag="b" Class="th-tag">@title</MudText>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="th th-none">
+                                <MudText Typo="Typo.overline" HtmlTag="em" Class="th-none-word">No output</MudText>
+                                <MudText Typo="Typo.overline" HtmlTag="b" Class="th-tag">@title</MudText>
+                            </div>
+                        }
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+        <MudCardHeader Class="mcard-head">
+            <CardHeaderContent>
+                <MudText Typo="Typo.h6" HtmlTag="h3">@Model.Name</MudText>
+                <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary">@_meta</MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                @if (_slug == "prime")
+                {
+                    <GradeChip Kind="prime" Text="@PrimeName" Class="stamp" Style="@($"--i:{Math.Min(Index, 9)}")" Title="@Grades.PrimeScopeLine" />
+                }
+                else if (_verdict.Length > 0)
+                {
+                    <GradeChip Kind="@_slug" Text="@_verdict" Class="stamp" Style="@($"--i:{Math.Min(Index, 9)}")" Title="@Grades.ChoiceScope(Model)" />
+                }
+            </CardHeaderActions>
+        </MudCardHeader>
+        <MudCardContent Class="mcard-body">
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Baseline" Spacing="2" Class="vram-row">
+                <MudText Typo="Typo.overline" HtmlTag="p" Class="stat-l vram-l">Total memory (128K, 1 lane)</MudText>
+                @if (_vram is { } gb)
+                {
+                    <MudText Typo="Typo.subtitle2" HtmlTag="p" Class="stat-v num vram-v">@gb</MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.subtitle2" HtmlTag="p" Class="mud-text-secondary vram-v vram-none">not measured</MudText>
+                }
+            </MudStack>
+            @if (_vram is not null && Model.Memory?.DisplaySplit is { } split)
+            {
+                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Baseline" Spacing="2" Class="vram-row">
+                    <MudText Typo="Typo.overline" HtmlTag="p" Class="stat-l vram-l">GPU memory</MudText>
+                    <MudText Typo="Typo.subtitle2" HtmlTag="p" Class="stat-v num vram-v">@Fmt.Gb(split.Gpu)</MudText>
+                </MudStack>
+                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Baseline" Spacing="2" Class="vram-row">
+                    <MudText Typo="Typo.overline" HtmlTag="p" Class="stat-l vram-l">System RAM</MudText>
+                    <MudText Typo="Typo.subtitle2" HtmlTag="p" Class="stat-v num vram-v">@Fmt.Gb(split.System)</MudText>
+                </MudStack>
+            }
+            <MudDivider Class="vram-rule" />
+            <MudGrid Spacing="2" Class="stats">
+                <MudItem xs="4" Class="@(Missed("questions") ? "is-miss" : null)">
+                    <MudDivider />
+                    <MudText Typo="Typo.overline" HtmlTag="p" Class="stat-l">Questions</MudText>
+                    <MudText Typo="Typo.subtitle2" HtmlTag="p" Class="stat-v num">
+                        @if (Missed("questions"))
+                        {
+                            <MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" Class="miss-x" aria-hidden="true" />
+                        }
+                        @Fmt.Pct(_c?.QuestionsPct, 1)
+                        @if (Missed("questions"))
+                        {
+                            <span class="sr"> (missed the bar)</span>
+                        }
+                    </MudText>
+                </MudItem>
+                <MudItem xs="4" Class="@(Missed("project") ? "is-miss" : null)">
+                    <MudDivider />
+                    <MudText Typo="Typo.overline" HtmlTag="p" Class="stat-l">Project</MudText>
+                    <MudText Typo="Typo.subtitle2" HtmlTag="p" Class="stat-v num">
+                        @if (Missed("project"))
+                        {
+                            <MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" Class="miss-x" aria-hidden="true" />
+                        }
+                        <Pips Passed="_c?.Project?.RunsPassed" Total="_c?.Project?.RunsTotal" />
+                        @(Fmt.IsNum(_c?.Project?.RunsPassed) ? Fmt.N(_c!.Project!.RunsPassed) + "/" + Fmt.N(_c.Project.RunsTotal) : "—")
+                        @if (Missed("project"))
+                        {
+                            <span class="sr"> (missed the bar)</span>
+                        }
+                    </MudText>
+                </MudItem>
+                <MudItem xs="4">
+                    <MudDivider />
+                    <MudText Typo="Typo.overline" HtmlTag="p" Class="stat-l">Speed</MudText>
+                    <MudText Typo="Typo.subtitle2" HtmlTag="p" Class="stat-v num">@Fmt.N(_c?.Speed?.DecodeTps, 1) <small>tok/s</small></MudText>
+                </MudItem>
+            </MudGrid>
+            @if (Model.Prime2K is { } prime)
+            {
+                <MudDivider Class="pline-rule" />
+                <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2" Class="pline">
+                    <GradeChip Kind="prime" Text="@PrimeName" />
+                    <MudText Typo="Typo.subtitle2" HtmlTag="strong">@Grades.PrimeStatus(prime)</MudText>
+                    @if (prime.Verdict is { } v)
+                    {
+                        var k = Grades.OverallKind(v, Grades.WithdrawnScoreKeys(prime));
+                        @* visible "pass/fail" when pending, so it can't be read as the run status *@
+                        <span class="@($"p2k-vtag p2k-vtag-{k}")" title="@((k == "pending" ? $"{PrimeName} pass/fail pending" : $"{PrimeName} pass/fail: {Grades.VerdictWord(k)}") + ". " + Grades.PrimeScopeLine)"><span class="sr-only">@(k == "pending" ? PrimeName + " " : PrimeName + " pass/fail: ")</span><span aria-hidden="true">@PrimeVerdictPanel.Icon(k)</span> @(k == "pending" ? "Pass/fail pending" : Grades.VerdictWord(k))</span>
+                    }
+                    @if (Grades.WithdrawnScores(prime) is { Count: > 0 } wd)
+                    {
+                        <span class="p2k-wtag" title="@Grades.WithdrawnSentence(prime)"><span aria-hidden="true">↻</span> @string.Join(" and ", wd) withdrawn · re-run pending</span>
+                    }
+                    @if (Fmt.IsNum(prime.OverallPct) && Grades.WithdrawnScoreKeys(prime).Count == 0)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@Fmt.Pct(prime.OverallPct, 1) overall</MudText>
+                    }
+                    @if (Grades.PrimeProgress(prime) is { Length: > 0 } progress)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary num">@progress</MudText>
+                    }
+                </MudStack>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudLink>
+
+@code {
+    [Parameter, EditorRequired] public ModelEntry Model { get; set; } = new();
+    [Parameter] public ChoiceBars? Bars { get; set; }
+    [Parameter] public string PrimeName { get; set; } = "PRIME-2K";
+    [Parameter] public int Index { get; set; }
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+    [Parameter] public EventCallback<string> OnOpen { get; set; }
+
+    private ChoiceResult? _c;
+    private List<BarCheck> _checks = [];
+    private List<ShowPiece> _pieces = [];
+    private string _verdict = "", _slug = "other", _meta = "";
+    private string? _vram;
+
+    protected override void OnParametersSet()
+    {
+        _c = Model.Choice;
+        _vram = Fmt.Gb(MemoryInfo.Min(Model));
+        _checks = Grades.Checks(Model, Bars);
+        _pieces = (Model.Showcase ?? []).Take(2).ToList();
+        _verdict = Grades.Verdict(Model);
+        _slug = Grades.DisplaySlug(Model);
+        var engine = string.Join(" ", new[] { Model.Engine, Model.EngineVersion }.Where(s => !string.IsNullOrEmpty(s)));
+        _meta = string.Join(" · ", new[] { engine, Model.Quant }.Where(s => !string.IsNullOrEmpty(s)));
+    }
+
+    private bool Missed(string id) => _checks.Any(x => x.Id == id && x.Pass == false);
+
+    private static string? Thumb(ShowPiece p)
+    {
+        if (p.Status != "ok" || p.Images is null) return null;
+        foreach (var k in new[] { "desktop-thumb", "poster", "desktop" })
+            if (p.Images.TryGetValue(k, out var s) && !string.IsNullOrEmpty(s)) return s;
+        return null;
+    }
+}

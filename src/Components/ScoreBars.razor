@@ -1,0 +1,20 @@
+@* A score per section, each with a thin bar. *@
+<MudStack Spacing="0" HtmlTag="ul" Class="sbars">
+    @foreach (var s in Sections)
+    {
+        <li>
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Baseline" Spacing="3">
+                <MudText Typo="Typo.body2">@s.Label</MudText>
+                <MudText Typo="Typo.subtitle2" Class="num">@Fmt.Pct(s.Pct, 1)</MudText>
+            </MudStack>
+            <MudProgressLinear Color="Color" Size="Size.Small" Min="0" Max="100"
+                               Value="@(Fmt.IsNum(s.Pct) ? Math.Clamp(s.Pct!.Value, 0, 100) : 0)"
+                               aria-label="@(s.Label + ": " + Fmt.Pct(s.Pct, 1))" />
+        </li>
+    }
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SectionScore> Sections { get; set; } = [];
+    [Parameter] public Color Color { get; set; } = Color.Dark;
+}

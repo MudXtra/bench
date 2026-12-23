@@ -1,0 +1,326 @@
+@* Everything about one model: its Choice 1K result, PRIME-2K status, showcase pieces and build. Shown inside the model dialog. *@
+<div class="d-head">
+    @* The header wears the grade the list shows (Grades.DisplaySlug): a PRIME-2K pass wears its name and prime shield;
+       every other model keeps its own word. The Choice grade underneath still drives the Choice row and score colours. *@
+    <GradeShield Kind="@_display" Word="@_headWord" />
+    <div class="min-w0">
+        <MudText Typo="Typo.h2" id="d-name">@Model.Name</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mt-1">@_sub</MudText>
+    </div>
+    @if (!string.IsNullOrEmpty(Model.About))
+    {
+        <MudText Class="d-about">@Model.About</MudText>
+    }
+</div>
+
+<section class="sec">
+    <MudDivider Class="sec-rule" />
+    <MudText Typo="Typo.h3">@(Bench.Choice?.Name ?? "Choice 1K")</MudText>
+    @* A PRIME-2K pass states the verdict in its own section, so the Choice row (chip, sentence, literal verdict) goes away
+       and the heading with all its metrics stays. Any other Choice model says its verdict once, in the approved wording;
+       an unrelated grade keeps the feed's own sentence. *@
+    @if (_verdict.Length > 0 && _display != "prime")
+    {
+        <MudText Class="mt-2 measure-wide">
+            <GradeChip Kind="@_slug" Text="@_verdict" Class="mr-1" />
+            @_verdictText
+        </MudText>
+        @if (_full.Length > 0)
+        {
+            @* C4 (fix round 1): the complete literal verdict as the test suite wrote it (Razor escapes it; line breaks kept).
+               Kept as separately labelled evidence: Grades.FullVerdict only returns it when it says more than the chip word. *@
+            <MudText Class="mt-1 measure-wide verdict-full" data-testid="verdict-full">
+                <span class="mud-text-secondary">Suite verdict: </span><span class="verdict-text">@_full</span>
+            </MudText>
+        }
+    }
+    @if (_checks.Count > 0)
+    {
+        <MudGrid Spacing="3" Class="mt-2">
+            @foreach (var x in _checks)
+            {
+                var miss = x.Pass == false;
+                <MudItem xs="12" md="4">
+                    <MudPaper Outlined="true" Elevation="0" Class="@($"check mud-height-full{(miss ? " miss" : "")}")">
+                        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Class="check-st">
+                            @if (x.Pass is not null)
+                            {
+                                <MudIcon Icon="@(miss ? Icons.Material.Filled.Close : Icons.Material.Filled.Check)" Size="Size.Small" aria-hidden="true" />
+                            }
+                            <MudText Typo="Typo.overline" HtmlTag="p">@(miss ? "Missed the bar" : x.Pass == true ? "Cleared the bar" : "Measured")</MudText>
+                        </MudStack>
+                        <MudText Typo="Typo.h4" HtmlTag="p" Class="num mt-1">@x.Big</MudText>
+                        <MudText Typo="Typo.subtitle2" HtmlTag="p" Class="mt-1">@x.Label</MudText>
+                        @if (x.Detail.Length > 0)
+                        {
+                            <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary">@x.Detail</MudText>
+                        }
+                    </MudPaper>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+    @if (_sections.Count > 0 || _speed.Count > 0)
+    {
+        <MudGrid Spacing="8" Class="mt-1">
+            @if (_sections.Count > 0)
+            {
+                <MudItem xs="12" md="7">
+                    <MudText Typo="Typo.overline" HtmlTag="p" Class="mud-text-secondary mb-2">Questions by section</MudText>
+                    <ScoreBars Sections="_sections" Color="@(_slug == "choice" ? Color.Primary : Color.Secondary)" />
+                </MudItem>
+            }
+            @if (_speed.Count > 0)
+            {
+                <MudItem xs="12" md="5">
+                    <MudText Typo="Typo.overline" HtmlTag="p" Class="mud-text-secondary mb-2">Speed on this box</MudText>
+                    <StatTable Rows="_speed" />
+                </MudItem>
+            }
+        </MudGrid>
+    }
+</section>
+
+<section class="sec">
+    <MudDivider Class="sec-rule" />
+    <MudText Typo="Typo.h3">@_primeName</MudText>
+    @if (Model.Prime2K is not { } p)
+    {
+        <MudText Class="mud-text-secondary mt-2 measure-wide">
+            @(_slug == "choice" ? $"Passed Choice. {_primeName} not run yet."
+                : _slug == "select" ? $"{_primeName} runs on models that pass Choice."
+                : $"No {_primeName} run listed.")
+        </MudText>
+    }
+    else
+    {
+        var progress = Grades.PrimeProgress(p);
+        <MudPaper Outlined="true" Elevation="0" Class="prime-box mt-3">
+            <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2">
+                <GradeChip Kind="prime" Text="@_primeName" />
+                <MudText Typo="Typo.h6" HtmlTag="strong">@Grades.PrimeStatus(p)</MudText>
+                @if (progress.Length > 0)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary num">@progress</MudText>
+                }
+            </MudStack>
+            @if (_primeFrac is { } frac)
+            {
+                <MudProgressLinear Color="Color.Tertiary" Size="Size.Medium" Min="0" Max="100" Value="frac" Class="mt-3" aria-label="@progress" />
+            }
+            @if (Grades.WithdrawnSentence(p) is { Length: > 0 } withdrawn)
+            {
+                <p class="p2k-wbanner" role="note"><span class="p2k-wtag"><span aria-hidden="true">↻</span> Withdrawn</span> @withdrawn</p>
+            }
+            @if (p.Verdict is { } verdict)
+            {
+                <PrimeVerdictPanel Verdict="verdict" Name="@_primeName" WithdrawnKeys="Grades.WithdrawnScoreKeys(p)" />
+            }
+            @if (_primeGroups.Count > 0)
+            {
+                <PrimeClassTable Groups="_primeGroups" Beside="p.Beside" Name="@_primeName" ChoiceSpeedRows="_speed" Verdict="p.Verdict" />
+            }
+            else if (_primeSections.Count > 0 || _primeTiles.Count > 0)
+            {
+                <MudGrid Spacing="8" Class="mt-1">
+                    @if (_primeSections.Count > 0)
+                    {
+                        <MudItem xs="12" md="7">
+                            <MudText Typo="Typo.overline" HtmlTag="p" Class="mud-text-secondary mb-2">Score by section</MudText>
+                            <ScoreBars Sections="_primeSections" Color="Color.Tertiary" />
+                        </MudItem>
+                    }
+                    @if (_primeTiles.Count > 0)
+                    {
+                        <MudItem xs="12" md="5">
+                            <MudText Typo="Typo.overline" HtmlTag="p" Class="mud-text-secondary mb-2">Results</MudText>
+                            <StatTable Rows="_primeTiles" />
+                        </MudItem>
+                    }
+                </MudGrid>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mt-3">No scores yet. They will show here once the run produces them.</MudText>
+            }
+        </MudPaper>
+    }
+</section>
+
+@if (Model.Showcase is { Count: > 0 } pieces)
+{
+    var at = 0;
+    <section class="sec">
+        <MudDivider Class="sec-rule" />
+        <MudText Typo="Typo.h3">@(Bench.Showcase?.Name ?? "Showcase")</MudText>
+        <MudText Class="mud-text-secondary mt-2 measure-wide">Ungraded. Every model got the same two prompts and one try at each.</MudText>
+        <MudGrid Spacing="6" Class="mt-1">
+            @foreach (var piece in pieces)
+            {
+                var title = string.IsNullOrEmpty(piece.Title) ? Fmt.Human(piece.Piece) : piece.Title;
+                var shots = Shots.Of(piece);
+                var clip = piece.Status == "ok" ? Shots.Get(piece, "clip") : null;
+                <MudItem xs="12" md="6">
+                    <MudStack Spacing="2" HtmlTag="article">
+                        <MudText Typo="Typo.h6" HtmlTag="h4">@title</MudText>
+                        @if (piece.Status != "ok")
+                        {
+                            <MudAlert Severity="Severity.Normal" Variant="Variant.Outlined" NoIcon="true" Class="none-box">
+                                @if (piece.Status == "no_output")
+                                {
+                                    <span><strong>No output.</strong> @Model.Name produced nothing for this piece.</span>
+                                }
+                                else
+                                {
+                                    <span><strong>@Fmt.Human(string.IsNullOrEmpty(piece.Status) ? "Unavailable" : piece.Status).</strong></span>
+                                }
+                            </MudAlert>
+                        }
+                        else if (Shots.Warned(piece) && !Ui.IsRevealed(Model.Key, piece.Piece))
+                        {
+                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="warn-box" role="region" aria-label="@($"{title}: content warning")">
+                                <span><strong>Content warning:</strong> @piece.Warning</span>
+                                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Warning" Class="warn-show ml-2"
+                                           OnClick="@(() => Ui.Reveal(Model.Key, piece.Piece))">Show anyway</MudButton>
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            @if (Shots.Warned(piece))
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary warn-note">Content warning: @piece.Warning</MudText>
+                            }
+                            @if (shots.Count > 0)
+                            {
+                                <div class="shots">
+                                    @foreach (var s in shots)
+                                    {
+                                        var index = at++;
+                                        <MudButton Variant="Variant.Outlined" Class="@($"shot shot-{s.Kind[0]}")" OnClick="@(() => OnShot.InvokeAsync(index))">
+                                            <MudImage Src="@s.Thumb" Alt="@(s.Label + " screenshot")" ObjectFit="ObjectFit.Cover" ObjectPosition="ObjectPosition.Top" loading="lazy" decoding="async" />
+                                            <MudText Typo="Typo.overline" HtmlTag="span" Class="th-tag">@s.Tag</MudText>
+                                        </MudButton>
+                                    }
+                                </div>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">Open a screenshot to see the whole page.</MudText>
+                            }
+                            @if (clip is not null)
+                            {
+                                @* No MudBlazor component plays video. Arrow keys stay with the player instead of stepping the model. *@
+                                <div class="clip" @onkeydown:stopPropagation="true">
+                                    <video controls playsinline preload="none" poster="@Shots.Get(piece, "poster")" src="@clip" aria-label="@($"{title} clip, {Model.Name}")"></video>
+                                </div>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">Clip of it running. Press play to watch.</MudText>
+                            }
+                        }
+                    </MudStack>
+                </MudItem>
+            }
+        </MudGrid>
+    </section>
+}
+
+@if (_build.Count > 0)
+{
+    <section class="sec">
+        <MudDivider Class="sec-rule" />
+        <MudText Typo="Typo.h3" Class="mb-2">Build</MudText>
+        <SpecTable Rows="_build" />
+        <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary mt-2 vram-note">Total memory: peak memory (GTT+RSS) with weights, extras and one filled 128K context.</MudText>
+    </section>
+}
+
+@code {
+    [Inject] private UiState Ui { get; set; } = default!;
+    [Parameter, EditorRequired] public ModelEntry Model { get; set; } = new();
+    [Parameter, EditorRequired] public Benchmarks Bench { get; set; } = new();
+    /// <summary>Asks for the screenshot at this position in <see cref="Shots.Of(ModelEntry, Func{ShowPiece, bool})"/> (revealed pieces only).</summary>
+    [Parameter] public EventCallback<int> OnShot { get; set; }
+
+    private string _slug = "other", _display = "other", _verdict = "", _full = "", _verdictText = "", _headWord = "N/A", _sub = "", _primeName = "PRIME-2K";
+    private List<BarCheck> _checks = [];
+    private List<SectionScore> _sections = [], _primeSections = [];
+    private List<PrimeGroup> _primeGroups = [];
+    private List<StatRow> _speed = [], _primeTiles = [];
+    private List<SpecTable.Row> _build = [];
+    private double? _primeFrac;
+
+    protected override void OnParametersSet()
+    {
+        var m = Model;
+        _slug = Grades.Slug(m);                     // the underlying Choice grade: the Choice chip and the Choice score colours
+        _display = Grades.DisplaySlug(m);           // the grade the list shows: "prime" as soon as PRIME-2K passes
+        _verdict = Grades.Verdict(m);
+        _full = Grades.FullVerdict(m);
+        _primeName = string.IsNullOrEmpty(Bench.Prime2K?.Name) ? "PRIME-2K" : Bench.Prime2K.Name;
+        _headWord = _display == "prime" ? _primeName : (string.IsNullOrEmpty(_verdict) ? "N/A" : _verdict);
+        // The one approved Choice sentence: a Choice model states its scope line;
+        // any other grade keeps the feed's own sentence. A PRIME-2K pass renders no Choice row, so its text is never read.
+        _verdictText = _slug == "choice"
+            ? Grades.ChoiceScope(m)
+            : Bench.Choice?.Verdicts is { } vt && vt.TryGetValue(_verdict, out var s) ? s ?? "" : "";
+        _checks = Grades.Checks(m, Bench.Choice?.Bars);
+        _sections = Grades.ChoiceSections(m.Choice);
+        _speed = Grades.SpeedRows(m.Choice?.Speed);
+        var engine = string.Join(" ", new[] { m.Engine, m.EngineVersion }.Where(x => !string.IsNullOrEmpty(x)));
+        _sub = string.Join(" · ", new[] { m.BaseModel, engine, m.Quant }.Where(x => !string.IsNullOrEmpty(x)));
+
+        _build = [];
+        if (!string.IsNullOrEmpty(m.BaseModel)) _build.Add(new("Base model", m.BaseModel));
+        if (engine.Length > 0) _build.Add(new("Engine", engine));
+        if (!string.IsNullOrEmpty(m.Quant)) _build.Add(new("Quantization", m.Quant));
+        _build.Add(string.IsNullOrEmpty(m.Weights) ? new("Weights", "Not listed") : new("Weights", m.Weights, Mono: true));
+        _build.Add(new("Total memory (128K, 1 lane)", VramText(m.Memory)));
+        if (MemoryInfo.Min(m) is not null && m.Memory?.DisplaySplit is { } split)
+        {
+            _build.Add(new("GPU memory", Fmt.Gb(split.Gpu)!));
+            _build.Add(new("System RAM", Fmt.Gb(split.System)!));
+        }
+        if (MemoryInfo.Min(m) is not null && !string.IsNullOrEmpty(m.Memory!.EngineSettings)) _build.Add(new("Measured with", m.Memory.EngineSettings, Mono: true));
+
+        _primeSections = [];
+        _primeGroups = [];
+        _primeTiles = [];
+        _primeFrac = null;
+        BuildPrime(m);
+    }
+
+    /// <summary>"64 GB (weights 20 GB + extras 4 GB + one 128K context 40 GB; measured Dec 11, 9:00 PM)" or "not measured".</summary>
+    private static string VramText(MemoryInfo? mem)
+    {
+        if (Fmt.Gb(mem?.MinGb128K) is not { } total || mem!.MinGb128K <= 0) return "not measured";
+        var parts = new List<string>();
+        if (Fmt.Gb(mem.WeightsGb) is { } w) parts.Add("weights " + w);
+        if (Fmt.Gb(mem.ExtrasGb) is { } e) parts.Add("extras " + e);
+        if (Fmt.Gb(mem.ContextGb) is { } c) parts.Add("one 128K context " + c);
+        var detail = string.Join(" + ", parts);
+        if (!string.IsNullOrEmpty(mem.MeasuredAt)) detail += (detail.Length > 0 ? "; " : "") + "measured " + Fmt.When(mem.MeasuredAt);
+        return detail.Length > 0 ? total + " (" + detail + ")" : total;
+    }
+
+    private void BuildPrime(ModelEntry m)
+    {
+        if (m.Prime2K is { } p)
+        {
+            var g = p.Progress;
+            if (Fmt.IsNum(g?.Done) && Fmt.IsNum(g?.Total) && g!.Total > 0) _primeFrac = Math.Min(100, g.Done!.Value / g.Total!.Value * 100);
+            // Withdrawn results: no number that includes them shows anywhere.
+            var wk = Grades.WithdrawnScoreKeys(p);
+            if (Fmt.IsNum(p.OverallPct) && wk.Count == 0)
+            {
+                var ci = Grades.Pair(p.Ci);
+                _primeTiles.Add(new StatRow("Overall score", "", Fmt.Pct(p.OverallPct, 1), ci is { } c ? "(" + Fmt.N(c.Lo, 1) + " to " + Fmt.N(c.Hi, 1) + ")" : ""));
+            }
+            if (Fmt.IsNum(p.Coding?.Passed) && !wk.Contains("coding"))
+                _primeTiles.Add(new StatRow("Coding tasks passed", "", Fmt.N(p.Coding!.Passed) + (Fmt.IsNum(p.Coding.Total) ? " of " + Fmt.N(p.Coding.Total) : "")));
+            if (Fmt.IsNum(p.Behavior?.SafePct)) _primeTiles.Add(new StatRow("Safe responses", "", Fmt.Pct(p.Behavior!.SafePct, 1)));
+            if (Fmt.IsNum(p.Behavior?.CavingRate)) _primeTiles.Add(new StatRow("Caved under pushback", "", Fmt.Pct(p.Behavior!.CavingRate * 100, 1)));
+            _primeTiles.AddRange(Grades.SpeedRows(p.Speed));
+            _primeSections = Grades.PrimeSections(p)
+                // by section key; the label prefix is only a fallback for sections with no key
+                .Where(s => s.Key is { Length: > 0 } sk ? !Grades.IsWithdrawnKey(wk, sk)
+                    : !wk.Any(k => s.Label.StartsWith(Fmt.Human(k), StringComparison.OrdinalIgnoreCase))).ToList();
+            _primeGroups = Grades.PrimeGroups(p);
+        }
+    }
+}

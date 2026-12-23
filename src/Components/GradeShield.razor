@@ -1,0 +1,16 @@
+@* The shield emblem. Decorative: the grade is always written next to it. No MudBlazor component draws this, so it stays an inline SVG. *@
+<svg class="shield @Class" data-v="@Kind" viewBox="0 0 120 130" aria-hidden="true" focusable="false">
+    <g>
+        <path class="sh-o" d="M6 8h108v54c0 34-24 54-54 64C30 116 6 96 6 62z" />
+        <path class="sh-i" d="M15 17h90v45c0 28-20 45-45 54-25-9-45-26-45-54z" />
+        <path class="sh-r" d="M28 42h64M32 84h56" />
+        <text x="60" y="72" text-anchor="middle" textLength="@Math.Min(72, 14 * Word.Length)" lengthAdjust="spacingAndGlyphs">@Word.ToUpperInvariant()</text>
+    </g>
+</svg>
+
+@code {
+    /// <summary>"choice", "select", "prime" or "other".</summary>
+    [Parameter, EditorRequired] public string Kind { get; set; } = "other";
+    [Parameter, EditorRequired] public string Word { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+}

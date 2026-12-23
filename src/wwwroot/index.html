@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- The colour choice (system | light | dark, localStorage key bench.theme) is applied before the first paint: <html data-theme> is the
+         resolved scheme (light | dark) that css/app.css and the native colour-scheme follow, data-theme-choice is the choice. Storage that
+         is missing, blocked or invalid means System. js/page.js and Blazor use these same names (resultsPage.setTheme). -->
+    <script>
+        (function () {
+            var d = document.documentElement, q = window.matchMedia && matchMedia('(prefers-color-scheme: dark)'), c = 'system';
+            try { var v = localStorage.getItem('bench.theme'); if (v === 'light' || v === 'dark' || v === 'system') c = v; } catch (e) { }
+            function apply(choice, dark) {
+                d.setAttribute('data-theme-choice', choice);
+                d.setAttribute('data-theme', dark ? 'dark' : 'light');
+                var m = document.querySelector('meta[name=color-scheme]'); if (m) m.setAttribute('content', dark ? 'dark' : 'light');
+            }
+            apply(c, c === 'dark' || (c === 'system' && !!(q && q.matches)));
+            // Before Blazor starts, System follows the operating system. Never saved.
+            if (q && q.addEventListener) q.addEventListener('change', function () {
+                if (d.getAttribute('data-theme-choice') === 'system') apply('system', q.matches);
+            });
+            window.resultsPage = { applyTheme: apply };
+        })();
+    </script>
+    <title>Local AI results: one Strix Halo box</title>
+    <!-- Relative base: the site runs from any folder on a plain static web server. -->
+    <base href="./" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" href="data:," />
+    <!-- Without JavaScript the splash would never end and would cover the notice below: hide it. -->
+    <noscript><style>#app > .splash { display: none; }</style></noscript>
+    <script type="importmap"></script>
+</head>
+
+<body>
+    <div id="app">
+        <!-- The splash before .NET starts: the SAME markup as the loading state of Components/Splash.razor (tools/verify.mjs compares them). -->
+        <div class="splash" role="status" aria-live="polite">
+            <svg class="sp-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+                <filter id="ink" x="-10%" y="-10%" width="120%" height="120%">
+                    <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" result="n" />
+                    <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" result="d" />
+                    <feTurbulence type="fractalNoise" baseFrequency=".035 .22" numOctaves="3" seed="3" result="s" />
+                    <feColorMatrix in="s" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -7 0 0 0 4.9" result="m" />
+                    <feComposite in="d" in2="m" operator="in" result="c" />
+                    <feComponentTransfer in="c"><feFuncA type="linear" slope=".93" /></feComponentTransfer>
+                </filter>
+            </defs></svg>
+            <div class="line" aria-hidden="true">
+                <div class="cell s-select"><span class="shadow"></span><div class="ghost"><svg class="sh" viewBox="0 0 120 130" focusable="false"><path class="o" d="M6 8h108v54c0 34-24 54-54 64C30 116 6 96 6 62z" /><path class="i" d="M15 17h90v45c0 28-20 45-45 54-25-9-45-26-45-54z" /><path class="r" d="M28 42h64M32 84h56" /><text x="60" y="72" text-anchor="middle" textLength="72" lengthAdjust="spacingAndGlyphs">SELECT</text></svg></div><div class="press"><svg class="sh" viewBox="0 0 120 130" focusable="false"><path class="o" d="M6 8h108v54c0 34-24 54-54 64C30 116 6 96 6 62z" /><path class="i" d="M15 17h90v45c0 28-20 45-45 54-25-9-45-26-45-54z" /><path class="r" d="M28 42h64M32 84h56" /><text x="60" y="72" text-anchor="middle" textLength="72" lengthAdjust="spacingAndGlyphs">SELECT</text></svg></div><span class="spat"><i></i><i></i><i></i><i></i></span></div>
+                <div class="cell s-choice"><span class="shadow"></span><div class="ghost"><svg class="sh" viewBox="0 0 120 130" focusable="false"><path class="o" d="M6 8h108v54c0 34-24 54-54 64C30 116 6 96 6 62z" /><path class="i" d="M15 17h90v45c0 28-20 45-45 54-25-9-45-26-45-54z" /><path class="r" d="M28 42h64M32 84h56" /><text x="60" y="72" text-anchor="middle" textLength="72" lengthAdjust="spacingAndGlyphs">CHOICE</text></svg></div><div class="press"><svg class="sh" viewBox="0 0 120 130" focusable="false"><path class="o" d="M6 8h108v54c0 34-24 54-54 64C30 116 6 96 6 62z" /><path class="i" d="M15 17h90v45c0 28-20 45-45 54-25-9-45-26-45-54z" /><path class="r" d="M28 42h64M32 84h56" /><text x="60" y="72" text-anchor="middle" textLength="72" lengthAdjust="spacingAndGlyphs">CHOICE</text></svg></div><span class="spat"><i></i><i></i><i></i><i></i><i></i></span></div>
+                <div class="cell s-prime"><span class="shadow"></span><div class="ghost"><svg class="sh" viewBox="0 0 120 130" focusable="false"><path class="o" d="M6 8h108v54c0 34-24 54-54 64C30 116 6 96 6 62z" /><path class="i" d="M15 17h90v45c0 28-20 45-45 54-25-9-45-26-45-54z" /><path class="r" d="M28 42h64M32 84h56" /><text x="60" y="72" text-anchor="middle" textLength="70" lengthAdjust="spacingAndGlyphs">PRIME</text></svg></div><div class="press"><svg class="sh" viewBox="0 0 120 130" focusable="false"><path class="o" d="M6 8h108v54c0 34-24 54-54 64C30 116 6 96 6 62z" /><path class="i" d="M15 17h90v45c0 28-20 45-45 54-25-9-45-26-45-54z" /><path class="r" d="M28 42h64M32 84h56" /><text x="60" y="72" text-anchor="middle" textLength="70" lengthAdjust="spacingAndGlyphs">PRIME</text></svg></div><span class="spat"><i></i><i></i><i></i><i></i></span></div>
+                <svg class="usda" viewBox="0 0 100 100" focusable="false"><defs><path id="sp-ring" d="M50 50m-36 0a36 36 0 1 1 72 0a36 36 0 1 1-72 0" /></defs><circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="4" /><circle cx="50" cy="50" r="27" fill="none" stroke="currentColor" stroke-width="1.6" /><text class="ring"><textPath href="#sp-ring" startOffset="0" textLength="222">INSPECTED &amp; PASSED · BENCHED ON BOSM5 ·</textPath></text><text class="est" x="50" y="47" text-anchor="middle">EST.</text><text class="no" x="50" y="62" text-anchor="middle">395</text></svg>
+            </div>
+            <div class="cap">Grading the cuts<span class="dots"></span><small>Select · Choice · Prime</small></div>
+        </div>
+    </div>
+    <noscript>
+        <div class="boot"><strong>This page needs JavaScript</strong>It reads results.json at runtime to build the results.</div>
+    </noscript>
+
+    <div id="blazor-error-ui">
+        Something went wrong on this page.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">✕</span>
+    </div>
+    <script src="js/page.js"></script>
+    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+</body>
+
+</html>
