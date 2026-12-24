@@ -1,5 +1,7 @@
 src/bin/
 src/obj/
+tests/**/bin/
+tests/**/obj/
 publish/
 publish-fixture/
 publish-plain/

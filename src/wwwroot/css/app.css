@@ -325,6 +325,13 @@ body { margin: 0; background: var(--mud-palette-background, var(--boot-bg)); -we
 .chips .mud-chip.mud-chip-selected .chip-n { color: inherit; opacity: .75; }
 .count { margin-top: 12px; min-height: 1.2em; }
 
+/* Models export: the two buttons between the tools and the count, and the manual-copy field when the clipboard fails. */
+.export-row { margin-top: 14px; }
+.export-row .mud-button-root { text-transform: none; }
+.export-note { min-height: 1.2em; }
+.export-fallback.mud-input-control { width: 100%; }
+.export-fallback .mud-input { font-family: var(--mud-typography-default-fontfamily); }
+
 .card-link.mud-link { display: block; height: 100%; color: inherit; }
 .mcard.mud-card { padding: 12px 14px 14px; transition: border-color .12s; }
 .card-link:hover .mcard.mud-card { border-color: var(--mud-palette-text-primary); }

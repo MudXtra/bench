@@ -26,6 +26,22 @@ window.resultsPage = Object.assign(window.resultsPage || {}, {
       if (!document.hidden) page.invokeMethodAsync('OnTabVisible');
     });
   },
+  // Copy text to the clipboard (the async Clipboard API only; a denial or an unavailable API is reported, never faked).
+  copyText: async function (text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) { }
+    return false;
+  },
+  // Save a text file from memory: the CSV carries a UTF-8 BOM so spreadsheets read the dashes and separators correctly.
+  downloadFile: function (name, content) {
+    var blob = new Blob([name.toLowerCase().endsWith('.csv') ? '\uFEFF' + content : content], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    requestAnimationFrame(function () { document.body.removeChild(a); URL.revokeObjectURL(url); });
+  },
   back: function () {
     history.back();
   }

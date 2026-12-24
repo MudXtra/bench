@@ -177,6 +177,19 @@
                                 </MudGrid>
                             </MudPaper>
 
+                            @* Export the list as it stands: one row per card, the same data in both formats. Both buttons disable when the filter finds nothing. *@
+                            <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2" Class="export-row">
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Class="export-md" OnClick="CopyMarkdownAsync" Disabled="@(_list.Count == 0)">Copy as Markdown</MudButton>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" Class="export-csv" OnClick="DownloadCsvAsync" Disabled="@(_list.Count == 0)">Download CSV</MudButton>
+                                <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary export-note" role="status" aria-live="polite">@_exportNote</MudText>
+                            </MudStack>
+
+                            @* The manual path when the clipboard is denied or unavailable: the same Markdown, selectable and read-only. *@
+                            @if (_exportFallback is { } fb)
+                            {
+                                <MudTextField T="string" Value="@fb" ReadOnly="true" Sizing="InputSizing.Auto" MaxLines="6" Class="export-fallback mt-2" aria-label="Markdown to copy manually" />
+                            }
+
                             <MudText Typo="Typo.caption" HtmlTag="p" Class="mud-text-secondary count" role="status" aria-live="polite">
                                 @(_list.Count != Store.Models.Count ? $"Showing {Fmt.N(_list.Count)} of {Fmt.N(Store.Models.Count)}." : "")
                             </MudText>
@@ -541,6 +554,8 @@
             _ => list
         };
         _list = list.ToList();
+        _exportNote = "";
+        _exportFallback = null;
         UpdateDialogPosition();
     }
 
@@ -554,6 +569,36 @@
     private string GradeLabel => $"Grade: {GradeLabels[_grade]} ({Fmt.N(_counts[_grade])})";
     private string VramLabel => _vram == 0 ? "Memory: any" : $"Memory: fits {_vram} GB";
     private static string SortLabel(string? key) => key is not null && SortLabels.TryGetValue(key, out var s) ? s : key ?? "";
+
+    /* ---------- export ---------- */
+
+    // The polite outcome of the last copy, and the Markdown shown for manual copying when the clipboard is denied or unavailable.
+    private string _exportNote = "";
+    private string? _exportFallback;
+
+    private async Task CopyMarkdownAsync()
+    {
+        var list = _list;
+        var md = ModelExport.Markdown(list, PrimeName);
+        var copied = false;
+        try { copied = await JS.InvokeAsync<bool>("resultsPage.copyText", md); }
+        catch (JSException) { }
+        if (!ReferenceEquals(list, _list)) return;
+        if (copied)
+        {
+            _exportNote = "Copied — paste into Reddit and turn on Markdown mode.";
+            _exportFallback = null;
+        }
+        else
+        {
+            _exportNote = "Clipboard unavailable — copy the text below.";
+            _exportFallback = md;
+        }
+        StateHasChanged();
+    }
+
+    private async Task DownloadCsvAsync() =>
+        await JS.InvokeVoidAsync("resultsPage.downloadFile", ModelExport.CsvFileName, ModelExport.Csv(_list, PrimeName));
 
     /* ---------- routing: #m=<key> opens a model ---------- */
 
