@@ -25,8 +25,9 @@ public sealed record ExportRow(
 /// Display safety: every cell is checked before it is written for literal leaks (restricted names, LAN addresses, internal
 /// paths and hosts, URLs); a failing value becomes <see cref="Redacted"/> instead of leaking. There is no word vocabulary
 /// or per-column allowlist: the export only copies text the public cards already display, so ordinary words (including
-/// new model, engine and quant labels) pass verbatim. The server-side scrub (backend/bench_scrub.py) is the trust
-/// boundary for what reaches the public feed. The only URLs the Markdown carries are the two fixed public links in the
+/// new model, engine and quant labels) pass verbatim. The export trusts that the labels in the public feed (written by
+/// backend/bench_export.py) are already fit for public display; the literal checks are defense in depth, not a content
+/// filter. backend/bench_scrub.py only reports findings, it does not edit or block feed labels. The only URLs the Markdown carries are the two fixed public links in the
 /// footer; the CSV has no footer.
 /// </summary>
 public static partial class ModelExport
@@ -49,8 +50,8 @@ public static partial class ModelExport
     /// <summary>Names that must never appear in an export, matched as whole words, case-insensitively. The operator's live
     /// list lives outside the repository (BENCH_SCRUB_PATTERNS, backend/bench_scrub.py); this built-in set mirrors the
     /// shipped example entries and is the page's own extension point. The operator's real names are deliberately not
-    /// embedded here — writing them into a tracked file would itself expose them; the server-side scrub removes them
-    /// before the public feed is published.</summary>
+    /// embedded here — writing them into a tracked file would itself expose them. Keeping them out of the feed's labels
+    /// is up to whoever writes the feed; this export does not catch them.</summary>
     public static readonly IReadOnlySet<string> RestrictedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "example-internal-host",
