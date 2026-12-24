@@ -6,8 +6,9 @@ namespace ResultsPage.Tests;
 /// <summary>
 /// The Models list export contract (approved design): one row per current list item, in that exact order, shared by both
 /// formats; only user-visible card data is projected (no per-class PRIME scores, no per-case data, no showcases); values
-/// come from the same Fmt/Grades/MemoryInfo logic the cards use; display safety redacts restricted names, unknown short
-/// terms, LAN addresses (IPv4 and private IPv6), internal paths/hosts and URLs instead of leaking them; Markdown is a
+/// come from the same Fmt/Grades/MemoryInfo logic the cards use; display safety redacts restricted names,
+/// LAN addresses (IPv4 and private IPv6), internal paths/hosts and URLs instead of leaking them, and
+/// publishes every other displayed word verbatim (no vocabulary or allowlist); Markdown is a
 /// Reddit pipe table with fixed footer links; CSV is RFC-4180-style with spreadsheet formula safety.
 /// </summary>
 public class ModelExportTests
@@ -254,7 +255,7 @@ public class ModelExportTests
     }
 
     [Theory]
-    // The generic term check: the live public vocabulary (src/Data/snapshot.json) passes untouched — names, engines,
+    // No vocabulary check: ordinary displayed text passes untouched in any casing and punctuation — names, engines,
     // versions and quant notation keep their exact displayed form, including llama.cpp and the slash/dash quant forms.
     [InlineData("Flint (stock)", "Flint (stock)")]
     [InlineData("Qwen4 35B Q8", "Qwen4 35B Q8")]
@@ -265,15 +266,13 @@ public class ModelExportTests
     [InlineData("ht43 (Halogen HT)", "ht43 (Halogen HT)")]
     [InlineData("ht4 (Halogen HT, 4-bit), abliterated", "ht4 (Halogen HT, 4-bit), abliterated")]
     [InlineData("Queued · 0 of 2,050 cases run", "Queued · 0 of 2,050 cases run")]
-    // An unknown short alphabetic term fails closed in any casing, with any punctuation around it.
-    [InlineData("Zephyr", ModelExport.Redacted)]
-    [InlineData("zEpHyR", ModelExport.Redacted)]
-    [InlineData("zephyr:8080", ModelExport.Redacted)]
-    [InlineData("(zephyr)", ModelExport.Redacted)]
-    [InlineData("built by zephyr on llama.cpp", ModelExport.Redacted)]
-    // Digits make a term inert display text (versions, sizes, quants): not subject to the word check.
+    [InlineData("Zephyr", "Zephyr")]
+    [InlineData("zEpHyR", "zEpHyR")]
+    [InlineData("zephyr:8080", "zephyr:8080")]
+    [InlineData("(zephyr)", "(zephyr)")]
+    [InlineData("built by zephyr on llama.cpp", "built by zephyr on llama.cpp")]
     [InlineData("z3phyr", "z3phyr")]
-    public void Known_vocabulary_passes_and_unknown_short_words_fail_closed(string raw, string expected)
+    public void Ordinary_words_pass_verbatim_without_a_vocabulary(string raw, string expected)
         => Assert.Equal(expected, ModelExport.Safe(raw));
 
     [Theory]
@@ -303,16 +302,19 @@ public class ModelExportTests
         => Assert.Equal(expected, ModelExport.Safe(raw));
 
     [Theory]
-    // The six live model names the f90c544 verification report redacted, now admitted through the Model column's audited
-    // allowlist — asserted through the real projection and both formats with their exact raw feed values
-    // (public baseline fetched 2026-12-24, generated_at 2026-12-24T04:08:41Z, 22 models).
+    // Live public labels, asserted through the real projection and both formats with their exact raw feed values. The
+    // first six were the 22-model audit (feed generated_at 2026-12-24T04:08:41Z); the last two were added afterwards and
+    // redacted under the removed word list (feed generated_at 2026-12-24T20:38:25Z, 24 models): "Uncensored" in the first
+    // Model cell, "NemoChonk"/"Nano" in the second and "runtime"/"projection"/"packing" in its Quantization cell.
     [InlineData("Qwen4 35B Ciru MASTERCLASS v6.0", "Loom", "0.3.0", "Ciru G4 4-bit + Q8_0 PLE")]
     [InlineData("Qwen4 35B Uncut (Loom)", "Loom", "0.3.0", "UD-Q4_K_XL + Quat3rnion edits (Q8_0/Q6_K/Q5_K)")]
     [InlineData("Qwen4 35B Uncut + Pi coding (Loom)", "Loom", "0.3.0", "UD-Q4_K_XL + Quat3rnion edits (Q8_0/Q6_K/Q5_K), blk.39 attn_q/v Q8_0 Pi-merged")]
     [InlineData("Qwen4 35B GSQ-RCO IQ3_XXS (ISTA)", "llama.cpp", "b1442 (f98f290a), ROCm", "IQ3_XXS GSQ-RCO (GGUF)")]
     [InlineData("NemoChonk Nano (stock)", "Crucible", "0.46.8", "MXFP4 experts, stock projection packing (Q4-Q8)")]
     [InlineData("Qwen4 35B Uncensored AD-Q4_K_M (AtomicChat)", "llama.cpp", "b1442 (f98f290a), ROCm", "AD-Q4_K_M (GGUF)")]
-    public void Audited_live_values_render_verbatim_through_the_export(string name, string engine, string engineVersion, string quant)
+    [InlineData("Qwen4 35B Uncensored Q4_K_M (OpenUncensored)", "llama.cpp", "b1442 (f98f290a), ROCm", "Q4_K_M (GGUF)")]
+    [InlineData("NemoChonk Nano Uncut (Quat3rnion)", "Crucible", "0.46.8", "Crucible runtime projection packing")]
+    public void Live_labels_render_verbatim_through_the_export(string name, string engine, string engineVersion, string quant)
     {
         var entry = M("k", name, engine, engineVersion, quant, verdict: "Choice", questionsPct: 50.0);
         var row = ModelExport.Rows([entry], Prime).Single();
@@ -323,50 +325,40 @@ public class ModelExportTests
         var md = ModelExport.Markdown([entry], Prime);
         Assert.Contains(ModelExport.EscapeMd(name) + "|" + ModelExport.EscapeMd($"{engine} {engineVersion}")
             + "|" + ModelExport.EscapeMd(quant), md);                // the real Markdown carries the literal cells
-        var csvRow = ParseCsvLine(ModelExport.Csv([entry], Prime).Split("\r\n")[1]);
+        Assert.DoesNotContain("redacted", md);
+        var csv = ModelExport.Csv([entry], Prime);
+        Assert.DoesNotContain(ModelExport.Redacted, csv);
+        var csvRow = ParseCsvLine(csv.Split("\r\n")[1]);
         Assert.Equal([name, $"{engine} {engineVersion}", quant, "Choice", "not measured", "", "", "50.0%", "—", "— tok/s", ""], csvRow);
     }
 
     [Fact]
-    public void Audited_values_are_admitted_only_in_their_own_column_and_only_exact()
+    public void A_never_seen_model_exports_verbatim()
     {
-        // Exact matches render in their own column…
-        Assert.Equal("Qwen4 35B Ciru MASTERCLASS v6.0", ModelExport.Safe("Qwen4 35B Ciru MASTERCLASS v6.0", ModelExport.PublicModelValues));
-        Assert.Equal("Qwen4 35B Ciru MASTERCLASS v6.0", ModelExport.Safe(" Qwen4  35B Ciru MASTERCLASS\nv6.0 ", ModelExport.PublicModelValues)); // whitespace-normalized exact
-        Assert.Equal("Loom 0.3.0", ModelExport.Safe("Loom 0.3.0", ModelExport.PublicEngineValues));
-        Assert.Equal("AD-Q4_K_M (GGUF)", ModelExport.Safe("AD-Q4_K_M (GGUF)", ModelExport.PublicQuantValues));
-        // …and never in another column (cross-field misuse): the generic checks still redact them there.
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Loom 0.3.0", ModelExport.PublicModelValues));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Loom 0.3.0", ModelExport.PublicQuantValues));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Qwen4 35B Ciru MASTERCLASS v6.0", ModelExport.PublicEngineValues));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Qwen4 35B Ciru MASTERCLASS v6.0", ModelExport.PublicQuantValues));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("AD-Q4_K_M (GGUF)", ModelExport.PublicModelValues));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("AD-Q4_K_M (GGUF)", ModelExport.PublicEngineValues));
-        // The generic overload — the one Grade, the PRIME summary and the PRIME header use — admits none of them.
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Qwen4 35B Ciru MASTERCLASS v6.0"));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Loom 0.3.0"));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("AD-Q4_K_M (GGUF)"));
-        // Altered, prefixed, suffixed and lookalike variants are not the audited value and redact in their own column.
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Qwen4 35B Ciru MASTERCLASS v6.1", ModelExport.PublicModelValues));    // altered
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Fork Qwen4 35B Ciru MASTERCLASS v6.0", ModelExport.PublicModelValues)); // prefixed
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Qwen4 35B Ciru MASTERCLASS v6.0 (rev2)", ModelExport.PublicModelValues)); // suffixed
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("NemoChonk NanoX (stock)", ModelExport.PublicModelValues));              // lookalike
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("Loom 0.3.0-beta", ModelExport.PublicEngineValues));                      // suffixed engine
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("loom 0.3.0", ModelExport.PublicEngineValues));                            // case-sensitive match
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("AD-Q4_K_S (GGUF)", ModelExport.PublicQuantValues));                      // altered quant
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("example-person-name", ModelExport.PublicModelValues));                   // private-lookalike
+        // A label no list has ever contained — new words in every free-text column — publishes as displayed.
+        var entry = M("k", "Brindlewick Overture Galemaw 41B (Thistlequark)", "Marrowfen", "2.7.1 nightly",
+            "Vexil sparse lattice folding (Q5_K_S)", verdict: "Choice");
+        var row = ModelExport.Rows([entry], Prime).Single();
+        Assert.Equal("Brindlewick Overture Galemaw 41B (Thistlequark)", row.Model);
+        Assert.Equal("Marrowfen 2.7.1 nightly", row.Engine);
+        Assert.Equal("Vexil sparse lattice folding (Q5_K_S)", row.Quantization);
+        Assert.DoesNotContain(ModelExport.Redacted, ModelExport.Csv([entry], Prime));
+        Assert.DoesNotContain("redacted", ModelExport.Markdown([entry], Prime));
     }
 
-    [Fact]
-    public void Literal_checks_run_before_the_allowlist_even_on_an_exact_match()
+    [Theory]
+    // The literal checks still redact a whole-value leak in the Model, Engine and Quantization columns.
+    [InlineData("example-person-name")]
+    [InlineData("10.0.0.7")]
+    [InlineData("/mnt/nvme1/run")]
+    [InlineData("bench.local")]
+    [InlineData("http://x.example/a")]
+    public void Literal_checks_still_redact_label_columns(string leak)
     {
-        // A value the literal checks reject (restricted name, LAN address, path, host, URL) never renders, even when a
-        // column's audited set contains it verbatim — the allowlist admits words, it cannot overrule the literal checks.
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("example-person-name", new HashSet<string>(StringComparer.Ordinal) { "example-person-name" }));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("10.0.0.7", new HashSet<string>(StringComparer.Ordinal) { "10.0.0.7" }));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("/mnt/nvme1/run", new HashSet<string>(StringComparer.Ordinal) { "/mnt/nvme1/run" }));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("bench.local", new HashSet<string>(StringComparer.Ordinal) { "bench.local" }));
-        Assert.Equal(ModelExport.Redacted, ModelExport.Safe("http://x.example/a", new HashSet<string>(StringComparer.Ordinal) { "http://x.example/a" }));
+        var row = ModelExport.Rows([M("k", leak, leak, null, leak, verdict: "Choice")], Prime).Single();
+        Assert.Equal(ModelExport.Redacted, row.Model);
+        Assert.Equal(ModelExport.Redacted, row.Engine);
+        Assert.Equal(ModelExport.Redacted, row.Quantization);
     }
 
     // ---------- Markdown ----------
@@ -478,13 +470,13 @@ public class ModelExportTests
         var csvHeader = ModelExport.Csv([M("k", "A")], "PRIME-X").Split("\r\n")[0];
         Assert.EndsWith(",PRIME-X", csvHeader);
         Assert.EndsWith("|PRIME-X|", ModelExport.Markdown([M("k", "A")], "PRIME-X").Split('\n')[0]);
+        Assert.EndsWith(",unknownlabel", ModelExport.Csv([], "unknownlabel").Split("\r\n")[0]);   // no vocabulary check
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("http://example.com")]
     [InlineData("10.2.3.4")]
-    [InlineData("unknownlabel")]
     public void Unsafe_or_empty_bench_names_are_not_exported_as_headers(string name)
     {
         Assert.EndsWith(",PRIME-2K", ModelExport.Csv([], name).Split("\r\n")[0]);

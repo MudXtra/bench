@@ -22,11 +22,11 @@ public sealed record ExportRow(
 /// The Models list export (approved design): projects the visible card data (ModelCard.razor) into one row per list item,
 /// in list order, and formats it as a Reddit pipe table or a CSV file. Every value comes from the same Fmt, Grades and
 /// MemoryInfo logic the cards use — nothing is recomputed and the raw document is never serialized.
-/// Display safety: every cell is checked before it is written (restricted names, LAN addresses, internal paths and hosts,
-/// URLs); a failing value becomes <see cref="Redacted"/> instead of leaking. The Model, Engine and Quantization columns
-/// additionally carry the audited exact-value sets <see cref="PublicModelValues"/>, <see cref="PublicEngineValues"/> and
-/// <see cref="PublicQuantValues"/>, each feeding only its own column; every other cell (Grade, the PRIME summary and the
-/// PRIME header) keeps the generic checks alone. The only URLs the Markdown carries are the two fixed public links in the
+/// Display safety: every cell is checked before it is written for literal leaks (restricted names, LAN addresses, internal
+/// paths and hosts, URLs); a failing value becomes <see cref="Redacted"/> instead of leaking. There is no word vocabulary
+/// or per-column allowlist: the export only copies text the public cards already display, so ordinary words (including
+/// new model, engine and quant labels) pass verbatim. The server-side scrub (backend/bench_scrub.py) is the trust
+/// boundary for what reaches the public feed. The only URLs the Markdown carries are the two fixed public links in the
 /// footer; the CSV has no footer.
 /// </summary>
 public static partial class ModelExport
@@ -49,79 +49,13 @@ public static partial class ModelExport
     /// <summary>Names that must never appear in an export, matched as whole words, case-insensitively. The operator's live
     /// list lives outside the repository (BENCH_SCRUB_PATTERNS, backend/bench_scrub.py); this built-in set mirrors the
     /// shipped example entries and is the page's own extension point. The operator's real names are deliberately not
-    /// embedded here — writing them into a tracked file would itself expose them — <see cref="KnownTerms"/> is what
-    /// fails closed on any word this page should not be printing.</summary>
+    /// embedded here — writing them into a tracked file would itself expose them; the server-side scrub removes them
+    /// before the public feed is published.</summary>
     public static readonly IReadOnlySet<string> RestrictedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "example-internal-host",
         "example-person-name",
     };
-
-    /* ---------- audited public field values (exact per-column allowlists) ---------- */
-
-    // The exact, whitespace-normalized cell values the public live feed carries for the Model, Engine (joined name and
-    // version) and Quantization columns, audited against the anonymous public baseline on 2026-12-24 (feed generated_at
-    // 2026-12-24T04:08:41Z, 22 models). Each set feeds ONLY its own column and holds whole values, never words: a value
-    // admitted here cannot unlock another column, and the generic KnownTerms vocabulary below stays unchanged for
-    // everything else. The literal checks (restricted names, LAN addresses, paths, hosts, URLs) still run first, so an
-    // exact match can never render a value those checks reject.
-    // Maintenance: when the live feed adds a model, engine or quant label that redacts, audit the exact published
-    // string, add it to its own column's set here and extend the parity tests; do not add its words to KnownTerms and do
-    // not copy a whole feed into the repository. New unknown labels stay redacted until audited.
-
-    /// <summary>Audited public model names admitted verbatim in the Model column (exact, case-sensitive).</summary>
-    public static readonly IReadOnlySet<string> PublicModelValues = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Qwen4 35B Ciru MASTERCLASS v6.0",
-        "Qwen4 35B Uncut (Loom)",
-        "Qwen4 35B Uncut + Pi coding (Loom)",
-        "Qwen4 35B GSQ-RCO IQ3_XXS (ISTA)",
-        "NemoChonk Nano (stock)",
-        "Qwen4 35B Uncensored AD-Q4_K_M (AtomicChat)",
-    };
-
-    /// <summary>Audited public engine cells (joined name and version) admitted verbatim in the Engine column.</summary>
-    public static readonly IReadOnlySet<string> PublicEngineValues = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Loom 0.3.0",
-    };
-
-    /// <summary>Audited public quantization cells admitted verbatim in the Quantization column.</summary>
-    public static readonly IReadOnlySet<string> PublicQuantValues = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Ciru G4 4-bit + Q8_0 PLE",
-        "UD-Q4_K_XL + Quat3rnion edits (Q8_0/Q6_K/Q5_K)",
-        "UD-Q4_K_XL + Quat3rnion edits (Q8_0/Q6_K/Q5_K), blk.39 attn_q/v Q8_0 Pi-merged",
-        "IQ3_XXS GSQ-RCO (GGUF)",
-        "MXFP4 experts, stock projection packing (Q4-Q8)",
-        "AD-Q4_K_M (GGUF)",
-    };
-
-    /// <summary>The generic fail-closed vocabulary behind <see cref="Safe"/>: every standalone short alphabetic term in a
-    /// free-text value must be a known word — the vocabulary the live public results (src/Data/snapshot.json) and the
-    /// fixed card wording actually use, plus the words the test fixtures exercise. An unknown short word in any casing,
-    /// with any punctuation around it, redacts the cell, so a restricted name cannot pass through even though the
-    /// operator's private list cannot be embedded here. Terms containing digits (versions, "8B", "Q8_0", "EXL3") and
-    /// long words are inert display text; the server-side scrub stays the primary trust boundary.</summary>
-    private static readonly IReadOnlySet<string> KnownTerms = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        // live public results: model names, engines and quant wording (src/Data/snapshot.json)
-        "qwen", "fn", "uncut", "stock", "flint", "halogen", "ht", "preview", "gufo", "gguf",
-        "crucible", "kyojin", "yamz", "mix", "ud", "xl", "xxs", "nl", "bpw", "group", "table",
-        "llama", "cpp", "rocm", "engram", "flash", "ta", "twa", "abliterated", "glm",
-        // the fixed wording the projection itself emits
-        "not", "measured", "gb", "tok", "choice", "select", "retired", "prime", "complete", "pass",
-        "fail", "pending", "running", "queued", "withdrawn", "re", "run", "overall", "cases", "of",
-        "redacted", "bit",
-        // the words the test fixtures exercise
-        "small", "tested", "abc", "one", "two", "three", "say", "hi", "box", "test", "now", "model",
-        "built", "on", "by", "see", "http", "https", "mailto", "localhost", "example", "com",
-        "secret", "notexample", "person", "namex", "runner", "vllm", "coding", "math", "reasoning",
-    };
-
-    // Maximal alphanumeric terms; the check applies only to the purely alphabetic ones of length 2…12 (see KnownTerms).
-    [GeneratedRegex(@"[A-Za-z0-9]+")]
-    private static partial Regex Terms();
 
     /// <summary>The eleven columns, in order; both formats and the download use this one list.</summary>
     public static string[] Headers(string primeName) =>
@@ -166,20 +100,14 @@ public static partial class ModelExport
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>The export-safe form of one displayed string: whitespace collapsed to the single-spaced text the card
-    /// renders, then the display checks; a value that fails any check becomes <see cref="Redacted"/> instead of leaking.
-    /// Numbers formatted by Fmt always pass. <paramref name="exactPublicValues"/> is the audited exact-value set of the
-    /// column being written (<see cref="PublicModelValues"/> and friends): an exact, case-sensitive match renders
-    /// verbatim, but only after the literal checks have run and only in that column. Columns without an audited set
-    /// (Grade, the PRIME summary, the PRIME header) pass null and keep the generic behaviour unchanged.</summary>
-    public static string Safe(string? value, IReadOnlySet<string>? exactPublicValues = null)
+    /// renders, then the literal display checks (restricted names, LAN addresses, internal paths, internal hosts, URLs);
+    /// a value that fails any check becomes <see cref="Redacted"/> instead of leaking. Everything else, including words
+    /// never seen before, is published verbatim. Numbers formatted by Fmt always pass.</summary>
+    public static string Safe(string? value)
     {
         var v = string.Join(" ", (value ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (v.Length == 0) return "";
-        if (Restricted.IsMatch(v) || LanIp().IsMatch(v) || InternalPath().IsMatch(v) || InternalHost().IsMatch(v) || Url().IsMatch(v))
-            return Redacted;   // the literal checks run first, even for an exact allowlist match
-        if (exactPublicValues is not null && exactPublicValues.Contains(v))
-            return v;          // this column's audited whole value, published as-is
-        return Terms().Matches(v).Any(m => m.Value.Length is >= 2 and <= 12 && m.Value.All(char.IsLetter) && !KnownTerms.Contains(m.Value))
+        return Restricted.IsMatch(v) || LanIp().IsMatch(v) || InternalPath().IsMatch(v) || InternalHost().IsMatch(v) || Url().IsMatch(v)
             ? Redacted
             : v;
     }
@@ -197,9 +125,9 @@ public static partial class ModelExport
         var split = total is not null ? m.Memory?.DisplaySplit : null; // the card shows the split only with a total
 
         return new ExportRow(
-            Model: Safe(m.Name, PublicModelValues),
-            Engine: Safe(string.Join(" ", new[] { m.Engine, m.EngineVersion }.Where(s => !string.IsNullOrEmpty(s))), PublicEngineValues),
-            Quantization: Safe(m.Quant, PublicQuantValues),
+            Model: Safe(m.Name),
+            Engine: Safe(string.Join(" ", new[] { m.Engine, m.EngineVersion }.Where(s => !string.IsNullOrEmpty(s)))),
+            Quantization: Safe(m.Quant),
             Grade: Grades.DisplaySlug(m) == "prime" ? Safe(primeName) : Safe(c is null ? "" : Grades.Verdict(m)),
             TotalMemory: total ?? "not measured",
             GpuMemory: split is { } g ? Fmt.Gb(g.Gpu) ?? "" : "",
